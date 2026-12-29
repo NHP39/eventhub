@@ -6,18 +6,21 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.Pattern;
 
-record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String> recent, Long page) {
+record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String> recent, Long page, ObjectNode applied, List<Ref> compared) {
     record Ref(long id,String title,LocalDate day) {}
     static final List<String> FIELDS=List.of("keyword","activity","category","city","tier","from","to","hour","startMinute","flexHour",
-            "budget","quantity","strict","perTicket","cheapest","fixedCity","fixedDate","fixedCategory","exactOnly");
+            "sort","budget","quantity","strict","perTicket","cheapest","fixedCity","fixedDate","fixedCategory","exactOnly");
 
     static Conversation empty(){
-        return new Conversation(JsonNodeFactory.instance.objectNode(),List.of(),null,List.of(),null);
+        return new Conversation(JsonNodeFactory.instance.objectNode(),List.of(),null,List.of(),null,JsonNodeFactory.instance.objectNode(),List.of());
     }
 
     ObjectNode context(){
         var ctx=JsonNodeFactory.instance.objectNode();
         ctx.set("filters",filters);
+        if(!applied.equals(filters)) ctx.set("applied",applied);
+        var pair=ctx.putArray("compared");
+        compared.forEach(ref->pair.add(ref.title()));
         var names=ctx.putArray("shown");
         shown.forEach(ref->names.add(ref.title()+" ("+ref.day()+")"));
         if(focus!=null) ctx.put("focus",focus.title());
@@ -27,9 +30,17 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
     }
 
     Conversation next(String message,ObjectNode p,List<ChatCatalog.Card> cards,Long eventPage){
+        return next(message,p,cards,eventPage,p);
+    }
+
+    Conversation answered(String message,String answer){
         var history=new ArrayList<>(recent);
-        history.add(message.substring(0,Math.min(220,message.length())));
+        history.add("Q "+message.substring(0,Math.min(180,message.length()))+" A "+answer.substring(0,Math.min(200,answer.length())));
         if(history.size()>4) history.removeFirst();
+        return new Conversation(filters,shown,focus,List.copyOf(history),page,applied,compared);
+    }
+
+    Conversation next(String message,ObjectNode p,List<ChatCatalog.Card> cards,Long eventPage,ObjectNode actual){
         var refs=cards.stream().map(c->new Ref(c.id(),c.title(),c.start().toLocalDate())).toList();
         boolean detail=p.path("action").asText().equals("detail");
         boolean keep=detail && !shown.isEmpty() && refs.size()==1 &&
@@ -40,15 +51,21 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
             if(choice>0 && choice<=refs.size()) selected=refs.get(choice-1);
             else selected=refs.stream().filter(r->r.equals(focus)).findFirst().orElse(null);
         }
-        return new Conversation(p,keep?shown:refs,selected,history,eventPage);
+        boolean comparison=p.path("action").asText().equals("compare");
+        if(p.path("action").asText().equals("clarify")) {
+            p.put("pending","budgetScope");
+            return new Conversation(p,shown,focus,recent,eventPage,actual,compared);
+        }
+        return new Conversation(p,keep?shown:refs,selected,recent,eventPage,actual,comparison?refs:keep?compared:List.of());
     }
 
     Long target(JsonNode p,Long eventPage){
         int choice=p.path("choice").asInt();
         if(choice!=0) return choice>0 && choice<=shown.size()?shown.get(choice-1).id():null;
-        if(!p.path("keyword").asText("").isBlank()) return null;
+        if(!p.path("keyword").asText("").isBlank() && !p.path("followUp").asBoolean()) return null;
         if(eventPage!=null && (!Objects.equals(page,eventPage)||!p.path("followUp").asBoolean())) return eventPage;
-        return focus==null?eventPage:focus.id();
+        if(focus==null) return eventPage;
+        return focus.id();
     }
 
     ObjectNode resolve(JsonNode plan,String message,LocalDate today) {
@@ -58,9 +75,9 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
                 action.equals("compare")||t.matches("^(con |the |vay |neu |doi sang |chi o |ca nhom|moi nguoi).*");
         if(ChatIntent.shift(t)) follow=false;
         var p=follow?filters.deepCopy():JsonNodeFactory.instance.objectNode();
-        p.remove(List.of("selected","askedCity","askedHour"));
+        p.remove(List.of("choice","selected","askedCity","askedHour","askedBudget","ask","pending","compareActivity"));
         if(action.equals("compare") && plan.hasNonNull("choice")) p.put("selected",plan.path("choice").asInt());
-        if(plan.has("hour") || plan.has("from") || ChatIntent.flexibleHour(t)) p.remove(List.of("hour","startMinute","flexHour"));
+        if(plan.has("hour") || ChatIntent.flexibleHour(t)) p.remove(List.of("hour","startMinute","endMinute","flexHour"));
         if(plan.has("from")||plan.has("to")) p.remove(List.of("from","to","fixedDate"));
         if(plan.has("category") && !plan.get("category").equals(filters.get("category"))){
             p.remove(List.of("keyword","activity","tier","fixedCategory"));
@@ -82,15 +99,15 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         }
         if(t.matches(".*(chi o |chi tim o |khong doi thanh pho|khong di xa).*")) p.put("fixedCity",true);
         if(t.matches(".*(thanh pho khac|bat ky thanh pho|o dau cung duoc).*") && !t.contains("khong")) p.remove(List.of("city","fixedCity"));
-        if(follow && filters.has("quantity") && plan.has("quantity") && !ChatController.local(message,false,today).has("quantity")
+        if(follow && filters.has("quantity") && plan.has("quantity") && !ChatIntent.local(message,false,today).has("quantity")
                 && !CHANGE.matcher(t).find() && !plan.path("partyChanged").asBoolean())
             p.set("quantity",filters.get("quantity"));
         if(t.contains("ca nhom")) p.put("perTicket",false);
         if(t.equals("moi nguoi")) p.put("perTicket",true);
         if(t.contains("moi ngay")||t.contains("ngay nao cung duoc")) p.remove(List.of("from","to","fixedDate"));
-        if(t.contains("gio nao cung duoc")) p.remove(List.of("hour","startMinute"));
-        if(t.contains("the loai nao cung duoc")) p.remove(List.of("category","keyword","activity"));
-        if(t.contains("khong gioi han ngan sach")) p.remove(List.of("budget","strict","perTicket"));
+        if(ChatIntent.flexibleHour(t) && !plan.has("startMinute")) p.remove(List.of("hour","startMinute","endMinute"));
+        if(t.contains("the loai nao cung duoc")) p.remove(List.of("category","fixedCategory"));
+        if(t.contains("khong gioi han ngan sach") || plan.has("budget") && plan.get("budget").isNull()) p.remove(List.of("budget","strict","perTicket"));
         p.remove("resultCount");
         var requested=RESULT_COUNT.matcher(t);
         if(action.equals("search") && requested.find()){
@@ -115,9 +132,26 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
 
     // These requests have a single interpretation given the current list or page.
     ObjectNode direct(String message,Long eventPage,LocalDate today){
-        String t=ChatController.fold(message).replaceAll("\\s+"," ");
         var p=fallback(message,eventPage!=null,today);
-        if(p.path("action").asText().equals("invalidDate")) return p;
+        return direct(message,eventPage,today,p);
+    }
+
+    ObjectNode direct(String message,Long eventPage,LocalDate today,ObjectNode p){
+        String t=ChatController.fold(message).replaceAll("\\s+"," ");
+        if(Set.of("invalidDate","clarifySearch").contains(p.path("action").asText())) return p;
+        if(t.matches("(vi sao|tai sao).*(chon|goi y).*su kien do.*")){
+            if(shown.isEmpty() && eventPage==null) return p.put("action","clarifySearch");
+            p.remove("quantity");
+            if(focus!=null) return p.put("action","detail").put("followUp",true);
+            if(filters.has("preferences") || filters.has("purpose"))
+                return p.put("action","detail").put("followUp",true).put("choice",1);
+            return p.put("action","chooseEvent");
+        }
+        if(!filters.isEmpty() && t.contains("cai nao re hon") && !t.contains("so sanh"))
+            return p.put("action","search").put("followUp",true).put("cheapest",true);
+        if(!filters.isEmpty() && p.has("budget") && t.matches(".*(giam|doi|tang) ngan sach.*") && !p.has("category"))
+            return p.put("action","search").put("followUp",true);
+        if(eventPage!=null && t.startsWith("su kien bat dau luc may gio")) return p.put("action","detail").put("followUp",false);
         if(p.hasNonNull("activity") && Set.of("search","help","detail").contains(p.path("action").asText())){
             String activity=p.path("activity").asText();
             boolean sameActivity=activity.equals(filters.path("activity").asText());
@@ -127,7 +161,7 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
             }
             if(sameActivity && focus!=null && !p.has("city") && !p.has("from") && ChatIntent.priceQuestion(t))
                 return p.put("action","detail").put("followUp",true);
-            return p.put("action","search").put("followUp",sameActivity && !ChatIntent.shift(t));
+            return p.put("action","search").put("followUp",(sameActivity || t.contains("cung duoc") || t.startsWith("doi sang")) && !ChatIntent.shift(t));
         }
         if(filters.hasNonNull("activity") && !p.has("city") && !p.has("category") && !p.has("from")
                 && !p.has("choice") && !ChatIntent.compare(t) && !ChatIntent.shift(t)
@@ -139,10 +173,12 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         if(filters.path("askedHour").asBoolean() && t.matches("(co|ok|dong y|duoc|co nhe|u|uh|duoc nhe)[!. ]*"))
             return p.put("action","search").put("followUp",true).put("flexHour",true)
                     .put("fixedCity",true).put("fixedCategory",true);
+        if(filters.path("askedBudget").asBoolean() && t.matches("co|ok|dong y|duoc"))
+            return p.put("action","search").put("followUp",true).putNull("budget").put("cheapest",true);
         if(t.contains("qr") && !t.contains("check-in")) return p.put("action","qr");
         if(!ChatIntent.compare(t) && (p.has("startMinute") || ChatIntent.flexibleHour(t) || (p.has("from") && t.contains("chu nhat")))
                 && (p.has("category") || !filters.isEmpty()) && !p.has("choice")){
-            boolean keep=!filters.isEmpty() && !ChatIntent.shift(t) && (!p.has("city") ||
+            boolean keep=!filters.isEmpty() && !ChatIntent.shift(t) && (t.startsWith("doi sang ") || !p.has("city") ||
                     ChatCatalog.cityName(p.path("city").asText()).equals(ChatCatalog.cityName(filters.path("city").asText())));
             return p.put("action","search").put("followUp",keep);
         }
@@ -157,7 +193,7 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         if(t.contains("dung goi y") && p.has("city") && p.has("category")) return p;
         if(t.contains("mua chung") && p.has("quantity") && (focus!=null||eventPage!=null))
             return p.put("action","detail").put("followUp",true);
-        if(shown.size()>=2 && ChatIntent.compare(t)){
+        if(shown.size()>=2 && ChatIntent.compare(t) && !t.contains("cai nao re hon")){
             var refs=ChatIntent.refs(t);
             if(!refs.isEmpty()) p.put("choice",refs.getFirst());
             return p.put("action","compare").put("followUp",true);
@@ -180,13 +216,13 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
                 && filters.path("askedCity").asBoolean() && t.matches("(co|ok|dong y|duoc|co nhe|u|uh)[!. ]*"))
             return p.put("action","search").put("followUp",true).putNull("city");
         var change=CHANGE.matcher(t);
-        if(change.find() && (focus!=null || !shown.isEmpty() || eventPage!=null)){
+        if(change.find() && (!filters.isEmpty() || focus!=null || !shown.isEmpty() || eventPage!=null)){
             String number=change.group(2);
             int n=number==null?1:NUMBERS.contains(number)?NUMBERS.indexOf(number):Integer.parseInt(number);
             int sign=change.group(1).contains("them")?1:-1;
             int count=filters.path("quantity").asInt(1)+sign*n;
             p.put("quantity",count).put("followUp",true);
-            return p.put("action",focus!=null||p.has("choice")||shown.isEmpty()?"detail":"compare");
+            return p.put("action",focus!=null||p.has("choice")||eventPage!=null?"detail":"search");
         }
         if(p.has("choice") && !shown.isEmpty() && !t.contains("so sanh"))
             return p.put("action","detail").put("followUp",true);
@@ -206,7 +242,8 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
             if(focus!=null && (p.has("quantity") || p.has("budget") || t.matches(
                     ".*\\b(o dau|dia diem|dia chi|may gio|khi nao|ngay nao|con ve|con bao nhieu ve|con cho|het ve|gia ve|bao nhieu tien|bao nhieu mot ve|du tien|du khong)\\b.*")))
                 return p.put("action","detail").put("followUp",true);
-            if(shown.size()>1 && (p.has("quantity") || t.matches(".*(cai nao re|suat nao re|lua chon nao re).*")))
+            if(shown.size()>1 && p.has("quantity")) return p.put("action","search").put("followUp",true);
+            if(shown.size()>1 && (t.matches(".*(cai nao re|suat nao re|lua chon nao re).*")))
                 return p.put("action","compare").put("followUp",true);
         }
         if(!filters.isEmpty() && !p.has("category") && !p.has("keyword") &&
@@ -226,7 +263,7 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
     }
 
     ObjectNode fallback(String message,boolean eventPage,LocalDate today){
-        var p=ChatController.local(message,eventPage,today);
+        var p=ChatIntent.local(message,eventPage,today);
         String t=ChatController.fold(message);
         String action=p.path("action").asText();
         if(!Set.of("help","search","detail").contains(action)) return p;
@@ -252,9 +289,9 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         }
         if(t.matches("[1-9][?.! ]*") && !shown.isEmpty())
             return p.put("action","detail").put("choice",Character.digit(t.charAt(0),10));
-        if(t.contains("so sanh")||t.contains("cai nao re")) return p.put("action","compare");
+        if(t.contains("so sanh")||t.contains("cai nao re") && !t.contains("re hon")) return p.put("action","compare");
 
-        if(t.contains("re nhat")) p.put("cheapest",true);
+        if(t.contains("re nhat") || t.contains("cai nao re hon")) p.put("cheapest",true);
         if(t.equals("ca nhom")||t.equals("moi nguoi")) return p.put("action","search").put("followUp",true);
         if(t.matches("(chao ban|xin chao|cam on|hello|hi)[!. ]*")) return p.put("action","social");
         if(!filters.isEmpty() && (p.size()>1||t.matches(".*(tuan sau|ngay nao|the loai|thanh pho khac|ngan sach|gia ve|bao nhieu).*"))){

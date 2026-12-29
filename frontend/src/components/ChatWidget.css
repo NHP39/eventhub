@@ -168,6 +168,8 @@
   margin-top: 11px;
 }
 .eh-quote + .eh-quote { margin-top: 0; border-top: none; }
+.eh-quote > span { min-width: 0; overflow-wrap: anywhere; }
+.eh-quote small { display: block; line-height: 1.45; }
 .eh-quote strong { max-width: 62%; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
 .eh-result .eh-status { font-size: 13px; color: #ffd17d; }
 .eh-chat summary { justify-content: space-between; margin-top: 10px; font-size: 13px; }

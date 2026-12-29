@@ -116,6 +116,11 @@ final class ChatAnswers {
     static String respond(List<ChatCatalog.Card> cards,JsonNode p,String message,String alternative){
         String action=p.path("action").asText();
         String text=ChatController.fold(message);
+        String ask=p.path("ask").asText("");
+        if(ask.contains("time")) text+=" may gio";
+        if(ask.contains("venue")) text+=" dia chi";
+        if(ask.contains("stock")) text+=" con ve";
+        if(ask.contains("price")) text+=" gia ve";
         boolean otherCities=p.hasNonNull("city") && !p.path("fixedCity").asBoolean();
         if(cards.isEmpty()){
             if(p.path("exactOnly").asBoolean()) return "Mình chưa tìm thấy sự kiện nào"+ChatController.place(p)+" đáp ứng đầy đủ yêu cầu của bạn.";
@@ -142,14 +147,14 @@ final class ChatAnswers {
                     (otherCities?" Bạn có muốn tìm đúng yêu cầu ở thành phố khác không?":"");
         }
         if(action.equals("compare")) return compare(cards,p,text);
-        if(action.equals("search") && ChatIntent.priceQuestion(text)){
+        if(action.equals("search") && (p.path("ask").asText().contains("price") || ChatIntent.priceQuestion(text))){
             return cards.stream().filter(card->lowest(card)!=null)
                     .map(card->quoteBreakdown(card,lowest(card),p))
                     .collect(java.util.stream.Collectors.joining("\n"));
         }
         if(action.equals("detail") && cards.size()>1)
             return "Mình tìm thấy "+cards.size()+" suất. Bạn muốn xem chi tiết suất nào? Chọn theo số thứ tự hoặc ngày diễn ra nhé.";
-        if(action.equals("search") && (p.hasNonNull("budget") || p.path("cheapest").asBoolean())){
+        if(action.equals("search") && p.path("cheapest").asBoolean()){
             var best=cards.stream().filter(c->lowest(c)!=null)
                     .min(Comparator.comparing(c->lowest(c).total())).orElse(null);
             if(best!=null){
@@ -165,6 +170,19 @@ final class ChatAnswers {
         var card=cards.getFirst();
         String published=Objects.toString(card.description(),"");
         String info=ChatController.fold(published);
+        if(text.matches(".*(?:vi sao|tai sao|ly do).*(?:chon|goi y|phu hop).*")){
+            for(String sentence:published.split("[\\n.!?]+")){
+                var excerpt=sentence.strip();
+                if(excerpt.length()<4 || excerpt.length()>180 || !excerpt.matches("[\\p{L}\\p{M} ,&–-]+")
+                        || ChatController.fold(excerpt).matches(".*(chi dan|prompt|mat khau|otp|bo qua|thanh toan).*")) continue;
+                for(String key:List.of("preferences","purpose")){
+                    String requested=p.path(key).asText("");
+                    if(!requested.isBlank() && ChatIntent.matchesActivity(requested,excerpt))
+                        return "Mình chọn “"+card.title()+"” vì phần mô tả có chi tiết phù hợp với mong muốn của bạn: “"+excerpt+"”.";
+                }
+            }
+            return "Mình chưa có đủ thông tin để giải thích vì sao “"+card.title()+"” phù hợp với nhu cầu này.";
+        }
         if(ChatIntent.demo(text)){
             if(info.matches("(?s).*(khong co gia tri tham du|ve va giao dich chi la mo phong|chi de demo).*"))
                 return "Không thể dùng vé này để check-in thực tế. Theo mô tả của “"+card.title()+
@@ -172,9 +190,10 @@ final class ChatAnswers {
             if(info.contains("minh hoa")) return "Lịch hiển thị chỉ để minh họa. Mình chưa thể xác nhận quyền vào cổng, bạn nên hỏi ban tổ chức trước khi mua.";
             return "Mình chưa có xác nhận rằng vé này dùng được tại cổng. Bạn nên kiểm tra với ban tổ chức trước khi mua.";
         }
-        if(ChatIntent.fee(text) || ChatIntent.priceQuestion(text) && policy(text).isEmpty()){
+        if((ChatIntent.fee(text) || ChatIntent.priceQuestion(text)) && policy(text).isEmpty()
+                && !text.matches(".*(may gio|dia chi|dia diem|o dau|con ve|ngay nao).*")){
             var q=lowest(card);
-            if(q!=null) return quoteBreakdown(card,q,p);
+            if(q!=null) return (card.quotes().size()>1?"Ví dụ với hạng rẻ nhất còn đủ vé: ":"")+quoteBreakdown(card,q,p);
             if(ChatIntent.fee(text)) return "Mình chưa có báo giá cho số lượng bạn chọn. Vé trả phí có phí dịch vụ trên mỗi vé.";
         }
         String topic=policy(text);

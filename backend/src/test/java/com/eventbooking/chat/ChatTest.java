@@ -17,7 +17,11 @@ class ChatTest {
     JdbcClient db;
     LocalDateTime now = LocalDateTime.of(2027,1,1,9,0);
     @BeforeEach void setup(){
-        db=JdbcClient.create(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1"));
+        setup(JdbcClient.create(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1")));
+    }
+
+    void setup(JdbcClient client){
+        db=client;
         db.sql("create table venues(id bigint,name varchar,address varchar,city varchar,is_active boolean)").update();
         db.sql("insert into venues values(1,'Hall','Q1','Hồ Chí Minh',true)").update();
         db.sql("create table events(id bigint,venue_id bigint,title varchar,start_time timestamp,end_time timestamp,status varchar,short_description varchar,description varchar,category varchar,thumbnail_url varchar,banner_url varchar,image_url varchar)").update();
@@ -50,8 +54,8 @@ class ChatTest {
     @Test void casualGroupAndCorrections(){
         var day=now.toLocalDate();
         for(String q:java.util.List.of("tụi mình 2 đứa","hai đứa mình","mình với người yêu"))
-            assertEquals(2,ChatController.local(q,false,day).path("quantity").asInt());
-        assertEquals(3,ChatController.local("hai vợ chồng và một bé",false,day).path("quantity").asInt());
+            assertEquals(2,ChatIntent.local(q,false,day).path("quantity").asInt());
+        assertEquals(3,ChatIntent.local("hai vợ chồng và một bé",false,day).path("quantity").asInt());
         var first=Conversation.empty().direct("doi y roi tim workshop lam gom o ha noi chu nhat nay cho 2 nguoi tong duoi 400k",null,day);
         assertEquals("2027-01-03",first.path("from").asText());
         var memory=Conversation.empty().next("gom",first,java.util.List.of(),null);
@@ -64,14 +68,14 @@ class ChatTest {
     }
     @Test void flexibleHourOnly(){
         String q="Tìm concert ngày 02/01/2027 sau 19h, gợi ý giờ khác cùng ngày";
-        var p=ChatController.local(q,false,now.toLocalDate());
+        var p=ChatIntent.local(q,false,now.toLocalDate());
         assertTrue(catalog.find(p,null,now).isEmpty());
         assertEquals("đổi khung giờ",catalog.recommend(p,now).alternative());
         p.put("city","Huế");
         assertTrue(catalog.recommend(p,now).cards().isEmpty());
     }
     @Test void search(){
-        var p=ChatController.local("Nhạc ở TP.HCM cuối tuần này 2 vé dưới 720k",false,now.toLocalDate());
+        var p=ChatIntent.local("Nhạc ở TP.HCM cuối tuần này 2 vé dưới 720k",false,now.toLocalDate());
         assertTrue(catalog.find(p,null,now).isEmpty());
         p.put("strict",false);
         var q=catalog.find(p,null,now).getFirst().quotes().getFirst();
@@ -79,7 +83,7 @@ class ChatTest {
         assertEquals("VIP",q.name());
     }
     @Test void privateEvent(){
-        assertTrue(catalog.find(ChatController.local("giá vé",true,now.toLocalDate()),2L,now).isEmpty());
+        assertTrue(catalog.find(ChatIntent.local("giá vé",true,now.toLocalDate()),2L,now).isEmpty());
     }
     @Test void recommendationsRespectSalesWindowAndFreeTicketsHaveNoFee(){
         db.sql("update ticket_categories set price=0 where id=1").update();
@@ -93,7 +97,7 @@ class ChatTest {
         assertEquals("Đã đóng bán",catalog.find(query,1L,now).getFirst().status());
     }
     @Test void limit(){
-        var p=ChatController.local("3 vé VIP",true,now.toLocalDate());
+        var p=ChatIntent.local("3 vé VIP",true,now.toLocalDate());
         assertTrue(catalog.find(p,1L,now).getFirst().quotes().getFirst().reason().contains("2 vé"));
     }
     @Test void noKey(){
@@ -105,7 +109,7 @@ class ChatTest {
     }
 
     @Test void relaxOnlyOneFilterRespectingBudgetAndLocation(){
-        var p=ChatController.local("Nhạc Hà Nội 2 vé dưới 800k",false,now.toLocalDate());
+        var p=ChatIntent.local("Nhạc Hà Nội 2 vé dưới 800k",false,now.toLocalDate());
         var match=catalog.recommend(p,now);
         assertTrue(match.cards().isEmpty());
         assertTrue(p.has("city"));
@@ -115,7 +119,7 @@ class ChatTest {
     }
     @Test void referencesKeepOriginalOrderAndRefreshPage(){
         var memory=Conversation.empty();
-        var p=ChatController.local("Nhạc ở TP.HCM 2 vé",false,now.toLocalDate());
+        var p=ChatIntent.local("Nhạc ở TP.HCM 2 vé",false,now.toLocalDate());
         var first=catalog.find(p,null,now).getFirst();
         var second=new ChatCatalog.Card(9,"Show B","Q2",now,now.plusDays(2),"","","Hà Nội",null,first.quotes());
         memory=memory.next("Tìm nhạc",p,java.util.List.of(first,second),null);
@@ -130,7 +134,7 @@ class ChatTest {
         assertEquals(15L,memory.target(choice,15L));
     }
     @Test void keepPartyAndBudgetAcrossWeeks(){
-        var p=ChatController.local("Workshop 2 vé dưới 500k",false,now.toLocalDate());
+        var p=ChatIntent.local("Workshop 2 vé dưới 500k",false,now.toLocalDate());
         var memory=Conversation.empty().next("Workshop",p,java.util.List.of(),null);
         var follow=memory.fallback("Còn tuần sau thì sao?",false,now.toLocalDate());
         var next=memory.resolve(follow,"Còn tuần sau thì sao?",now.toLocalDate());
@@ -147,7 +151,7 @@ class ChatTest {
         assertEquals("Chào bạn!",GeminiPlanner.safeText(reply.put("reply","Chào bạn!")));
     }
     @Test void fallbackUnderstandsGroup(){
-        var memory=Conversation.empty().next("Workshop",ChatController.local("Workshop ở TP.HCM tuần này",false,now.toLocalDate()),java.util.List.of(),null);
+        var memory=Conversation.empty().next("Workshop",ChatIntent.local("Workshop ở TP.HCM tuần này",false,now.toLocalDate()),java.util.List.of(),null);
         String text="Còn Hà Nội thì sao? Đi hai người, tổng dưới 500k";
         var p=memory.resolve(memory.fallback(text,false,now.toLocalDate()),text,now.toLocalDate());
         assertEquals(2,p.path("quantity").asInt());
@@ -157,7 +161,7 @@ class ChatTest {
     }
 
     @Test void compareThenAddFriend(){
-        var p=ChatController.local("Nhạc TP.HCM 2 vé dưới 800k",false,now.toLocalDate());
+        var p=ChatIntent.local("Nhạc TP.HCM 2 vé dưới 800k",false,now.toLocalDate());
         var first=catalog.find(p,null,now).getFirst();
         var second=new ChatCatalog.Card(9,"B","Q2",now,now.plusDays(2),"","","Hà Nội",null,
                 java.util.List.of(new ChatCatalog.Quote("VIP",java.math.BigDecimal.valueOf(150000),
@@ -177,18 +181,23 @@ class ChatTest {
     }
 
     @Test void localAlternativesAndExplicitCityOptIn(){
-        var p=ChatController.local("Workshop Hà Nội tuần này",false,now.toLocalDate());
+        var p=ChatIntent.local("Workshop Hà Nội tuần này",false,now.toLocalDate());
         assertTrue(catalog.recommend(p,now).cards().isEmpty());
         var memory=Conversation.empty().next("Workshop",p,java.util.List.of(),null);
         String msg="Xem ở thành phố khác";
         var next=memory.resolve(memory.direct(msg,null,now.toLocalDate()),msg,now.toLocalDate());
         assertFalse(next.has("city"));
         assertEquals("WORKSHOP",next.path("category").asText());
-        assertEquals("xem thể loại khác",catalog.recommend(next,now).alternative());
+        assertTrue(catalog.recommend(next,now).cards().isEmpty());
+        var consent=memory.next(msg,next,java.util.List.of(),null);
+        String change="Thể loại nào cũng được";
+        var allowed=consent.resolve(consent.direct(change,null,now.toLocalDate()),change,now.toLocalDate());
+        assertFalse(allowed.has("category"));
+        assertEquals(1,catalog.recommend(allowed,now).cards().size());
     }
 
     @Test void policyQuestionsAreNotPriceRequests(){
-        var p=ChatController.local("Giá vé",true,now.toLocalDate());
+        var p=ChatIntent.local("Giá vé",true,now.toLocalDate());
         var cards=catalog.find(p,1L,now);
         assertTrue(ChatAnswers.respond(cards,p,"Mấy tuổi thì được tham gia?","").contains("độ tuổi"));
         assertTrue(ChatAnswers.respond(cards,p,"Có giảm giá cho sinh viên không?","").contains("ưu đãi"));
@@ -232,7 +241,7 @@ class ChatTest {
     }
     @Test void distinguishFreeTicketAndBudget(){
         db.sql("update ticket_categories set price=0 where id=1").update();
-        var c=catalog.find(ChatController.local("Giá vé",true,now.toLocalDate()),1L,now).getFirst();
+        var c=catalog.find(ChatIntent.local("Giá vé",true,now.toLocalDate()),1L,now).getFirst();
         c=new ChatCatalog.Card(c.id(),c.title(),c.venue(),c.start(),c.end(),c.status(),
                 "Lịch chỉ để demo, vé không có giá trị tham dự.",c.city(),c.image(),c.quotes());
         var m=Conversation.empty().next("Huế",new ObjectMapper().createObjectNode().put("budget",200000),java.util.List.of(c),null);
@@ -274,7 +283,7 @@ class ChatTest {
         var single=controller.chat(new ChatController.Request("Đổi thành một người thì sao?",quote.conversationId(),null),http);
         assertTrue(single.answer().contains("260.000"));
         assertEquals(260000,single.cards().getFirst().quotes().getFirst().total().intValueExact());
-        verifyNoInteractions(planner);
+        verify(planner,atLeastOnce()).plan(anyString(),any(),anyBoolean(),any());
     }
 
     private void addWorkshop(long id,String title,LocalDate day,int price){
@@ -290,7 +299,7 @@ class ChatTest {
     }
     @Test void fullEventDescriptionAndPaymentHelp(){
         catalog.db().sql("update events set description='Lịch minh họa. Vé không có giá trị tham dự.' where id=1").update();
-        var p=ChatController.local("Giá vé",true,now.toLocalDate());
+        var p=ChatIntent.local("Giá vé",true,now.toLocalDate());
         assertTrue(ChatAnswers.respond(catalog.find(p,1L,now),p,"Có thật không?","").contains("Không thể"));
         var controller=new ChatController(catalog,new GeminiPlanner(new ObjectMapper(),"",""),new SecurityUtils());
         var reply=controller.chat(new ChatController.Request("Bị trừ tiền trên ZaloPay, có nên thanh toán lại?",null,1L),new MockHttpServletRequest());
@@ -298,9 +307,9 @@ class ChatTest {
     }
     @Test void vietnameseMoneyAndPerPerson(){
         var day=now.toLocalDate();
-        assertEquals(1500000,ChatController.local("Cả nhóm 1,5 triệu",false,day).path("budget").asLong());
-        assertEquals(400000,ChatController.local("400.000 đồng",false,day).path("budget").asLong());
-        var p=ChatController.local("2 vé, 360k/người",false,day);
+        assertEquals(1500000,ChatIntent.local("Cả nhóm 1,5 triệu",false,day).path("budget").asLong());
+        assertEquals(400000,ChatIntent.local("400.000 đồng",false,day).path("budget").asLong());
+        var p=ChatIntent.local("2 vé, 360k/người",false,day);
         assertTrue(p.path("perTicket").asBoolean());
         assertEquals(1,catalog.find(p,null,now).size());
         assertTrue(catalog.find(p.put("strict",true),null,now).isEmpty());
@@ -309,7 +318,7 @@ class ChatTest {
     @Test void switchingSlotsDoesNotAddAnotherGuest(){
         var date=now.toLocalDate();
         var cards=java.util.List.of(sample(102,0,180000),sample(31,2,150000));
-        var filters=ChatController.local("Workshop làm gốm ở Hà Nội cho 2 người, cả nhóm 400k",false,date);
+        var filters=ChatIntent.local("Workshop làm gốm ở Hà Nội cho 2 người, cả nhóm 400k",false,date);
         var memory=Conversation.empty().next("tìm workshop",filters,cards,null);
         String question="Suất cuối cùng ở đâu, mấy giờ?";
         var last=memory.direct(question,null,date);

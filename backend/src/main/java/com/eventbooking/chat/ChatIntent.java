@@ -1,15 +1,66 @@
 package com.eventbooking.chat;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.*;
 import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
 
 /** Interpret explicit constraints and references independently of model availability. */
 final class ChatIntent {
+    static ObjectNode local(String s,boolean page,LocalDate today) {
+        String t=ChatController.fold(s);
+        var p=JsonNodeFactory.instance.objectNode();
+        String action=t.contains("huy")||t.contains("hoan tien")?"cancel":
+                t.contains("mat khau")?"password":t.contains("dang ky")?"register":
+                t.contains("yeu thich")?"favorite":t.matches(".*(qr|in ve|pdf|tai ve|ve cua toi).*")?"qr":
+                t.contains("thanh toan")||t.contains("zalopay")?"pay":
+                t.matches(".*(cach dat|huong dan|dat ve|mua ve nhu).*")?"book":
+                page?"detail":t.matches(".*(su kien|show|nhac|cuoi tuan|concert|workshop|tim |goi y|the thao|ngay mai).*")?"search":"help";
+        p.put("action",action);
+        if(t.contains("ha noi") || t.matches(".*\\bhn\\b.*")) p.put("city","ha noi");
+        if(t.matches(".*(hcm|sai gon|ho chi minh|\\bsg\\b).*")) p.put("city","ho chi minh");
+        if(t.contains("da nang")) p.put("city","da nang");
+        if(t.matches(".*\\b(nhac|concert)\\b.*")) p.put("category","CONCERT");
+        if(t.contains("workshop")) p.put("category","WORKSHOP");
+        if(t.contains("the thao")) p.put("category","SPORTS");
+        if(t.contains("vip")) p.put("tier","VIP");
+        var qty=Pattern.compile("(\\d{1,4})\\s*(ve|nguoi|dua|khach|ban)\\b").matcher(t);
+        if(qty.find()) p.put("quantity",Integer.parseInt(qty.group(1)));
+        else {
+            var words=Pattern.compile("\\b(mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (nguoi|ve|dua|khach|ban)\\b").matcher(t);
+            if(words.find()) p.put("quantity",1+List.of("mot","hai","ba","bon","nam","sau","bay","tam","chin","muoi").indexOf(words.group(1)));
+        }
+        if(t.matches(".*(di mot minh|di 1 minh|chi minh minh).*")) p.put("quantity",1);
+        else if(!p.has("quantity") && t.matches(".*(minh (voi|va|cung) (nguoi yeu|ban gai|ban trai)|hai vo chong|ca hai dua).*")) p.put("quantity",2);
+        if(t.matches(".*(hai|2) vo chong (va |voi |cung )?(mot|1) (be|con).*")) p.put("quantity",3);
+        String activity=ChatIntent.activity(t);
+        if(!activity.isEmpty() && (!p.has("city") || !ChatCatalog.cityName(activity).equals(ChatCatalog.cityName(p.path("city").asText()))))
+            p.put("activity",activity);
+        if(t.contains("re nhat")) p.put("cheapest",true);
+        if(t.contains("som nhat")) p.put("sort","earliest");
+        if((t.contains("thich ") && t.contains("tu van") && !p.has("activity"))
+                || t.startsWith("goi y ") && activity.contains(" de "))
+            p.put("action","clarifySearch");
+        ChatIntent.parseBudget(p,s);
+        if(t.contains("cuoi tuan")){
+            LocalDate sun=today.plusDays(7-today.getDayOfWeek().getValue());
+            p.put("from",sun.minusDays(1).toString()).put("to",sun.toString());
+        } else if(t.contains("ngay mai")||t.contains("hom nay")){
+            var day=today.plusDays(t.contains("ngay mai")?1:0).toString();
+            p.put("from",day).put("to",day);
+        }
+        ChatIntent.parseLocal(p,t,today);
+        ChatIntent.schedule(p,t,today);
+        return p;
+    }
+
     // Parse before fold() strips the separators in Vietnamese amounts.
     private static final Pattern MONEY=Pattern.compile(
             "(?<![\\d.,])([0-9]{1,3}(?:[., ]\\d{3})+|\\d{1,9}(?:[.,]\\d{1,2})?)\\s*(k|tr|trieu|nghin|ngan|vnd|dong|d|₫)(?!\\p{L})");
+    static boolean multipleAmounts(String message){
+        var amounts=MONEY.matcher(ChatController.fold(message.replace(".",",")));
+        return amounts.find() && amounts.find();
+    }
     static void parseBudget(ObjectNode p,String message){
         String t=ChatController.fold(message.replace(".",","));
         var match=MONEY.matcher(t);
@@ -29,21 +80,33 @@ final class ChatIntent {
 
     private static final Pattern DATE=Pattern.compile("\\b(\\d{1,2})[/-](\\d{1,2})[/-](20\\d\\d)\\b");
     private static final Pattern SHORT_DATE=Pattern.compile("\\b(\\d{1,2})[/-](\\d{1,2})\\b(?![/-]\\d)");
-    private static final Pattern CANDLE=Pattern.compile("\\b(lam nen|nen thom|candle making)\\b");
-    private static final Pattern POTTERY=Pattern.compile("\\b(lam gom|nan gom|xoay gom|pottery)\\b");
-
-    static String activity(String text) {
-        if (CANDLE.matcher(text).find()) return "candle";
-        if (POTTERY.matcher(text).find()) return "pottery";
-        return "";
+    // Only complete, unambiguous utterances bypass the planner.
+    static boolean fast(String t,Conversation memory,Long page){
+        String q=t.replaceFirst("[?! .]+$","");
+        if(Set.of("xem ma qr cua ve o dau","cach dat ve","xem ma qr","cam on","xin chao","ca nhom","moi nguoi",
+                "xem o thanh pho khac","the loai nao cung duoc","khong gioi han ngan sach",
+                "xem gio khac cung ngay","so sanh cac lua chon").contains(q)) return true;
+        if(page!=null && Set.of("gia ve su kien nay bao nhieu","su kien nay to chuc o dau","su kien bat dau luc may gio").contains(q)) return true;
+        if(page==null && memory.shown().isEmpty() && memory.filters().isEmpty()) return false;
+        return q.matches("(?:may gio|o dau|dia chi|gia ve|gia bao nhieu|con ve khong|[1-3]|(?:suat|so|muc) (?:so )?[1-3]|(?:them |bot |doi thanh |tinh lai )?(?:[0-9]{1,4}|mot|hai|ba) (?:ban|nguoi|ve)(?: nua)?(?: thi sao)?)");
     }
 
-    static boolean matchesActivity(String activity, String title) {
-        return switch (activity) {
-            case "candle" -> CANDLE.matcher(title).find();
-            case "pottery" -> POTTERY.matcher(title).find();
-            default -> true;
-        };
+    static String activity(String text) {
+        var m=Pattern.compile("\\b(?:workshop|trai nghiem|lop|muon|so voi|doi sang) +(.+?)?(?= (?:o|tai|cho|ngay|nao|thi|cuoi|tuan|luc|sau|tu|duoi|voi|tong|vao|cung|hom|chu nhat|ha noi|tp|hcm|hue|\\d+)\\b|[,?!]|$)").matcher(text);
+        if(!m.find() || m.group(1)==null) return "";
+        String phrase=m.group(1).strip();
+        if(phrase.matches("(?:o|tai|cho|ngay|nao|cuoi|tuan|luc|sau|tu|duoi|voi|tong|vao|hom|chu nhat|ha noi|tp|hcm|hue|\\d+|di|tim|xem|concert|workshop)\\b.*")) return "";
+        // In offline mode, use the verb and its direct object for informal "muốn làm ..." phrases.
+        if(m.group().startsWith("muon lam ") && phrase.split(" ").length==3)
+            return phrase.substring(0,phrase.lastIndexOf(' '));
+        return phrase.length()<=70?phrase:"";
+    }
+
+    static boolean matchesActivity(String activity,String title){
+        if(activity.isBlank()) return true;
+        var words=Set.copyOf(Arrays.asList(ChatController.fold(title).split("[^a-z0-9]+")));
+        var terms=ChatController.fold(activity).split("\\s+");
+        return Arrays.stream(terms).allMatch(words::contains);
     }
 
     static boolean priceQuestion(String text) {
@@ -87,12 +150,12 @@ final class ChatIntent {
         if(t.contains("kich noi")) p.put("category","THEATER");
         var match=DATE.matcher(t);
         boolean fullDate=match.find();
-        if(!fullDate && p.hasNonNull("activity")) match=SHORT_DATE.matcher(t);
-        if(fullDate || p.hasNonNull("activity") && match.find()){
+        if(!fullDate) match=SHORT_DATE.matcher(t);
+        if(fullDate || match.find()){
             try{
                 int day=Integer.parseInt(match.group(1));
                 int month=Integer.parseInt(match.group(2));
-                var date=fullDate?LocalDate.of(Integer.parseInt(match.group(3)),month,day):MonthDay.of(month,day).atYear(today.getYear());
+                var date=fullDate?LocalDate.of(Integer.parseInt(match.group(3)),month,day):LocalDate.of(today.getYear(),month,day);
                 if(!fullDate && date.isBefore(today)) date=LocalDate.of(today.getYear()+1,month,day);
                 p.put("from",date.toString()).put("to",date.toString()).put("fixedDate",true);
             } catch(DateTimeException invalid){p.put("action","invalidDate");}
@@ -101,6 +164,14 @@ final class ChatIntent {
     }
 
     private static final Pattern AFTER=Pattern.compile("\\b(sau|tu)\\s*([01]?\\d|2[0-3])\\s*(?:h|gio|:)([0-5]\\d)?\\b");
+    // Only repair the inclusive minute boundary for one explicit "sau HH:mm".
+    static void exclusiveHour(ObjectNode p,String text){
+        var match=AFTER.matcher(text);
+        if(!match.find() || !match.group(1).equals("sau")) return;
+        int minute=60*Integer.parseInt(match.group(2))+(match.group(3)==null?0:Integer.parseInt(match.group(3)));
+        if(!match.find() && p.path("startMinute").asInt(minute)==minute) p.put("startMinute",minute+1);
+    }
+
     static boolean flexibleHour(String t){
         return t.matches(".*(gio khac|doi gio|khung gio khac|gio nao cung duoc).*");
     }

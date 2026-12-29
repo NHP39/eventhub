@@ -81,7 +81,7 @@ function Result({ card, close, position }) {
     {card.status && <p className="eh-status">{card.status}</p>}
     {!quotes.length && !card.status && <p>Không có hạng vé phù hợp.</p>}
     {quotes.map((q, i) => <div className="eh-quote" key={i}>
-      <span>{q.name}{!q.reason && <small>{q.quantity} vé</small>}</span>
+      <span>{q.name}{!q.reason && <small>{q.quantity} vé · Phí {money(q.fees)}</small>}</span>
       <strong className={q.reason ? 'eh-status' : ''}>{q.reason || money(q.total)}</strong>
     </div>)}
     <details><summary>Địa điểm và chi tiết vé <FiChevronDown/></summary>
@@ -105,7 +105,7 @@ function Answer({ item, previous, close, retry }) {
     });
   const offers = cards.some(card => card.quotes?.some(quote => !quote.reason));
   const content = cards.length > 0 && <>
-    {offers && <small className="eh-fees">Tổng giá đã gồm phí dịch vụ</small>}
+    {offers && <small className="eh-fees">Tổng đã gồm phí · Chưa giữ vé</small>}
     {cards.map((card, index) => <Result position={cards.length > 1 ? index + 1 : null} key={card.id} card={card} close={close}/>)}
   </>;
   return <div className="eh-reply">
@@ -212,13 +212,19 @@ export default function ChatWidget() {
     let reply;
     try {
       const { data } = await api.post('/chat/messages', {
-        message, eventId, conversationId
+        message, eventId, conversationId, snapshot: true
       }, { timeout: 30000, signal: controller.signal, skipAuthRedirect: true });
       if (!data.answer) throw new Error();
-      reply = data;
-    } catch {
-      reply = { failed: true, conversationId, answer: controller.signal.aborted ?
-        'Đã dừng trả lời.' : 'Chưa nhận được phản hồi. Bạn có thể thử lại hoặc xem danh sách sự kiện.' };
+      reply = ['busy', 'rate_limit'].includes(data.mode)
+        ? { ...data, failed: true, conversationId }
+        : data;
+    } catch (error) {
+      let answer = 'Chưa nhận được phản hồi. Bạn có thể thử lại hoặc xem danh sách sự kiện.';
+      if (controller.signal.aborted) answer = 'Đã dừng trả lời.';
+      else if (error.response?.status === 429) answer = 'Bạn nhắn hơi nhanh. Thử lại sau một phút nhé.';
+      else if (['ECONNABORTED', 'ETIMEDOUT'].includes(error.code)) answer = 'Tra cứu quá thời gian chờ. Bạn thử lại nhé.';
+      else if (error.code === 'ERR_NETWORK' || !navigator.onLine) answer = 'Mất kết nối. Kiểm tra mạng rồi thử lại nhé.';
+      reply = { failed: true, conversationId, answer };
     }
     if (request.current !== controller) return;
     request.current = null;
