@@ -1,0 +1,32 @@
+package com.eventbooking.dto.request;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+@Data
+public class VenueRequest {
+
+    @NotBlank(message = "Tên địa điểm không được để trống")
+    @Size(max = 200, message = "Tên tối đa 200 ký tự")
+    private String name;
+
+    @NotBlank(message = "Địa chỉ không được để trống")
+    private String address;
+
+    @Size(max = 100)
+    @NotBlank(message = "Thành phố không được để trống")
+    private String city;
+
+    @Size(max = 20)
+    private String phone;
+
+    @Positive(message = "Sức chứa phải lớn hơn 0")
+    @jakarta.validation.constraints.NotNull(message = "Sức chứa không được để trống")
+    private Integer totalCapacity;
+
+    @Size(max = 255, message = "URL ảnh tối đa 255 ký tự")
+    private String imageUrl;
+    private String description;
+}

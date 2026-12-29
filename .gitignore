@@ -1,0 +1,37 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+
+# Dependencies and build output
+node_modules/
+target/
+dist/
+dist-ssr/
+.vite/
+.vercel/
+coverage/
+
+# Local tools, runtime data and logs
+/.runtime/
+/tools/
+/backend/uploads/
+*.log
+*.pid
+*.dump
+*.sql.gz
+
+# Demo files kept outside GitHub
+/database/eventhub-data.postgresql.sql
+/Kich_ban_demo_EventHub.docx
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
