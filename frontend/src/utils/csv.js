@@ -1,3 +1,5 @@
+import { describeAttendance } from './checkInStatus.js';
+
 export function buildAttendeeCsv(attendees, status = 'ALL') {
   if (!Array.isArray(attendees)) {
     throw new TypeError('Danh sách người tham dự phải là một mảng');
@@ -11,7 +13,7 @@ export function buildAttendeeCsv(attendees, status = 'ALL') {
 
   const header = [
     'Mã đơn', 'Họ tên', 'Email', 'Số vé',
-    'Chi tiết vé', 'Tổng tiền', 'Trạng thái check-in',
+    'Chi tiết vé', 'Tổng tiền', 'Số vé đã quét', 'Trạng thái check-in',
   ];
   const rows = [];
 
@@ -20,7 +22,8 @@ export function buildAttendeeCsv(attendees, status = 'ALL') {
       continue;
     }
 
-    const checkedIn = Boolean(attendee.isCheckedIn);
+    const { count, label } = describeAttendance(attendee);
+    const checkedIn = count === null ? Boolean(attendee.isCheckedIn) : count > 0;
     if (normalizedStatus === 'CHECKED_IN' && !checkedIn) {
       continue;
     }
@@ -35,7 +38,8 @@ export function buildAttendeeCsv(attendees, status = 'ALL') {
       attendee.ticketCount,
       attendee.ticketDetails,
       attendee.totalAmount,
-      checkedIn ? 'Đã check-in' : 'Chưa check-in',
+      attendee.legacyCheckIn ? '' : count,
+      label,
     ];
     const escapedValues = values.map(value => {
       const text = value == null ? '' : String(value);

@@ -30,6 +30,9 @@ public class EventMapper {
         Double minPrice = saleWindow ? event.getTicketCategories().stream()
                 .filter(EventRules::isAvailableTicket)
                 .map(ticket -> ticket.getPrice().doubleValue()).min(Double::compareTo).orElse(null) : null;
+        boolean soldOut = event.getStatus() != EventStatus.CANCELLED
+                && event.getTicketCategories().stream().anyMatch(EventRules::isOfferedTicket)
+                && event.getTicketCategories().stream().noneMatch(EventRules::isAvailableTicket);
         boolean readyForApproval = event.getStatus() == EventStatus.PENDING_REVIEW
                 && Boolean.TRUE.equals(event.getVenue().getIsActive())
                 && event.getEndTime().isAfter(event.getStartTime())
@@ -51,7 +54,7 @@ public class EventMapper {
                 .status(event.getStatus())
                 .readyForApproval(readyForApproval)
                 .isFeatured(event.getIsFeatured())
-                .isSoldOut(saleWindow && minPrice == null)
+                .isSoldOut(soldOut)
                 .onSale(saleWindow && minPrice != null)
                 .minPrice(minPrice)
                 .venueId(event.getVenue().getId())

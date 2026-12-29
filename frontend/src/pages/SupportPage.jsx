@@ -5,7 +5,7 @@ const topics = {
     title: 'Trung tâm trợ giúp',
     sections: [
       ['Đặt vé', <>Đăng nhập, mở <Link to="/events">danh sách sự kiện</Link> rồi chọn ngày, hạng vé và số lượng. Kiểm tra tổng tiền và phí dịch vụ trước khi thanh toán đơn.</>],
-      ['Thanh toán và vé điện tử', <>Đơn cần thanh toán được giữ vé 15 phút. Vào <Link to="/bookings">Vé của tôi</Link> để xem trạng thái, kiểm tra giao dịch ZaloPay hoặc mở mã QR của đơn đã xác nhận.</>],
+      ['Thanh toán và vé điện tử', <>Đơn cần thanh toán giữ vé tối đa 15 phút và hết hạn sớm hơn nếu sự kiện bắt đầu trước. Hãy thanh toán trước thời hạn hiển thị trên đơn. Vào <Link to="/bookings">Vé của tôi</Link> để xem trạng thái, kiểm tra giao dịch ZaloPay hoặc mở mã QR của đơn đã xác nhận.</>],
       ['Tài khoản và đơn bị hủy', <>Dùng <Link to="/forgot-password">Quên mật khẩu</Link> để nhận mã xác minh qua email. Nếu sự kiện bị hủy, hãy kiểm tra email và trạng thái đơn để theo dõi việc hoàn tiền.</>],
     ],
   },
@@ -20,7 +20,7 @@ const topics = {
   terms: {
     title: 'Điều khoản sử dụng',
     sections: [
-      ['Đặt vé và thanh toán', 'Hãy kiểm tra lịch, địa điểm, hạng vé và tổng tiền trước khi đặt. Đơn chờ thanh toán có thời hạn 15 phút. Khi hết hạn, hệ thống giải phóng số vé đang giữ.'],
+      ['Đặt vé và thanh toán', 'Hãy kiểm tra lịch, địa điểm, hạng vé và tổng tiền trước khi đặt. Đơn chờ thanh toán giữ vé tối đa 15 phút và không quá giờ bắt đầu sự kiện. Hãy thanh toán trước thời hạn hiển thị trên đơn. Khi hết hạn, hệ thống giải phóng số vé đang giữ.'],
       ['Sử dụng vé', 'Vé hợp lệ được kiểm tra theo sự kiện và khung giờ check-in. Mỗi mã QR được sử dụng một lần. Các vé được ghi là mô phỏng chỉ dùng để trình diễn hệ thống.'],
       ['Hủy đơn và hoàn tiền', 'Bạn có thể hủy đơn đang chờ thanh toán trong Vé của tôi. Khi sự kiện bị hủy, EventHub xử lý hoàn tiền cho các đơn đủ điều kiện và hiển thị trạng thái trong đơn.'],
     ],

@@ -4,6 +4,7 @@ import com.eventbooking.dto.response.BookingDetailResponse;
 import com.eventbooking.dto.response.BookingResponse;
 import com.eventbooking.entity.Booking;
 import com.eventbooking.entity.BookingDetail;
+import com.eventbooking.service.BookingCheckIn;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -43,6 +44,8 @@ public class BookingMapper {
                         && booking.getEvent().getStatus() != com.eventbooking.entity.enums.EventStatus.CANCELLED
                         ? booking.getQrSecretToken() : null)
                 .isCheckedIn(booking.getIsCheckedIn())
+                .checkedInTicketNumbers(includeQr ? BookingCheckIn.usedTicketNumbers(booking) : null)
+                .legacyCheckIn(includeQr && BookingCheckIn.isLegacy(booking))
                 .note(booking.getNote())
                 .bookingDate(booking.getBookingDate())
                 .eventDate(booking.getEventDate())

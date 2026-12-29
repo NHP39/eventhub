@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { eventApi } from '../../services/api';
 import { formatCurrency } from '../../utils/helpers';
+import { describeAttendance } from '../../utils/checkInStatus';
 import { downloadAttendeeCsv } from '../../utils/csv';
 import toast from 'react-hot-toast';
 import {
@@ -45,6 +46,12 @@ function EventStats({ eventId }) {
     a.bookingCode?.toLowerCase().includes(searchTerm.toLowerCase())
   ) || [];
 
+  const filteredTicketCount = filteredAttendees.reduce((sum, a) => sum + a.ticketCount, 0);
+  const attendanceCounts = filteredAttendees.map(a => describeAttendance(a).count);
+  const filteredCheckedIn = attendanceCounts.includes(null)
+    ? null : attendanceCounts.reduce((sum, count) => sum + count, 0);
+  const hasLegacyCheckIn = filteredAttendees.some(a => a.legacyCheckIn);
+
   const chartData = stats.ticketBreakdown?.map(t => ({
     name: t.ticketName,
     sold: t.soldQuantity,
@@ -58,7 +65,7 @@ function EventStats({ eventId }) {
       return;
     }
     downloadAttendeeCsv(filteredAttendees, eventId);
-    toast.success(`Đã xuất ${filteredAttendees.length} người tham dự`);
+    toast.success(`Đã xuất ${filteredAttendees.length} đơn`);
   };
 
   const cardStyle = {
@@ -122,7 +129,7 @@ function EventStats({ eventId }) {
       {/* Tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
         <button style={tabBtn(activeTab === 'overview')} onClick={() => setActiveTab('overview')}>📊 Tổng quan hạng vé</button>
-        <button style={tabBtn(activeTab === 'attendees')} onClick={() => setActiveTab('attendees')}>👥 Danh sách người tham gia ({stats.attendees?.length || 0})</button>
+        <button style={tabBtn(activeTab === 'attendees')} onClick={() => setActiveTab('attendees')}>👥 Danh sách người tham gia ({stats.attendees?.length || 0} đơn)</button>
       </div>
 
       {/* TAB: Overview */}
@@ -245,7 +252,9 @@ function EventStats({ eventId }) {
                   <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                     {searchTerm ? 'Không tìm thấy kết quả' : 'Chưa có người tham gia'}
                   </td></tr>
-                ) : filteredAttendees.map(a => (
+                ) : filteredAttendees.map(a => {
+                  const { count, label } = describeAttendance(a);
+                  return (
                   <tr key={a.bookingId}>
                     <td className="booking-code">{a.bookingCode}</td>
                     <td style={{ fontWeight: 600 }}>{a.fullName}</td>
@@ -259,19 +268,22 @@ function EventStats({ eventId }) {
                         background: a.isCheckedIn ? 'rgba(0,184,148,0.15)' : 'rgba(149,165,166,0.15)',
                         color: a.isCheckedIn ? '#00b894' : '#95a5a6'
                       }}>
-                        {a.isCheckedIn ? '✓ Đã vào' : '— Chưa'}
+                        {count !== null && !a.legacyCheckIn ? count + '/' + a.ticketCount + ' · ' : ''}{label}
                       </span>
                     </td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
             </table>
           </ScrollableTable>
 
           {filteredAttendees.length > 0 && (
             <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              <span>Tổng: {filteredAttendees.length} người tham gia</span>
-              <span>Check-in: {filteredAttendees.filter(a => a.isCheckedIn).length}/{filteredAttendees.length}</span>
+              <span>Tổng: {filteredAttendees.length} đơn · {filteredTicketCount} vé</span>
+              <span>{filteredCheckedIn === null ? 'Chưa có số liệu theo vé'
+                : 'Check-in: ' + filteredCheckedIn + '/' + filteredTicketCount + ' vé'}
+                {hasLegacyCheckIn && ' (có đơn ghi nhận theo phiên bản cũ)'}
+              </span>
             </div>
           )}
         </div>

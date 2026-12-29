@@ -1,5 +1,7 @@
 package com.eventbooking.service.impl;
 
+import com.eventbooking.service.BookingCheckIn;
+
 import com.eventbooking.dto.request.EventRequest;
 import com.eventbooking.dto.response.EventDetailResponse;
 import com.eventbooking.dto.response.EventResponse;
@@ -451,18 +453,6 @@ public class EventServiceImpl implements EventService {
                     .build());
         }
 
-        long checkedInCount = confirmedBookings.stream()
-                .filter(b -> Boolean.TRUE.equals(b.getIsCheckedIn()))
-                .mapToLong(b -> b.getCheckedInTicketTokens() == null ? 1 : java.util.Arrays.stream(b.getCheckedInTicketTokens().split(","))
-                        .filter(token -> !token.isBlank()).distinct().count())
-                .sum();
-
-        double attendanceRate = totalSold == 0 ? 0.0
-                : BigDecimal.valueOf(checkedInCount)
-                    .divide(BigDecimal.valueOf(totalSold), 4, RoundingMode.HALF_UP)
-                    .multiply(BigDecimal.valueOf(100))
-                    .doubleValue();
-
         List<EventStatsResponse.AttendeeInfo> attendees = confirmedBookings.stream()
                 .map(b -> {
                     String ticketDetails = b.getBookingDetails() != null ?
@@ -476,6 +466,8 @@ public class EventServiceImpl implements EventService {
                             .fullName(b.getUser() != null ? b.getUser().getFullName() : "Khách")
                             .email(b.getUser() != null ? b.getUser().getEmail() : "")
                             .ticketCount(b.getTotalTickets() != null ? b.getTotalTickets() : 0)
+                            .checkedInTicketCount(BookingCheckIn.count(b))
+                            .legacyCheckIn(BookingCheckIn.isLegacy(b))
                             .totalAmount(b.getTotalAmount())
                             .status(b.getStatus().name())
                             .isCheckedIn(b.getIsCheckedIn())
@@ -483,6 +475,14 @@ public class EventServiceImpl implements EventService {
                             .build();
                 })
                 .collect(Collectors.toList());
+
+        long checkedInCount = attendees.stream().mapToLong(EventStatsResponse.AttendeeInfo::getCheckedInTicketCount).sum();
+
+        double attendanceRate = totalSold == 0 ? 0.0
+                : BigDecimal.valueOf(checkedInCount)
+                    .divide(BigDecimal.valueOf(totalSold), 4, RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(100))
+                    .doubleValue();
 
         return EventStatsResponse.builder()
                 .eventId(eventId)

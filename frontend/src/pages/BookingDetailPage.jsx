@@ -4,6 +4,7 @@ import { bookingApi, paymentApi } from '../services/api';
 import {
   formatCurrency, formatDateTime, formatDate, formatPaymentDeadline, parseVietnamTime, STATUS_LABELS, STATUS_COLORS,
 } from '../utils/helpers';
+import { describeTicketUsage } from '../utils/checkInStatus';
 import { loadTicketQrImages } from '../utils/ticketActions';
 import toast from 'react-hot-toast';
 
@@ -242,6 +243,7 @@ export default function BookingDetailPage() {
                 <div key={image} className="electronic-ticket-qr">
                   <img src={image} alt={`Mã QR vé ${index + 1}`} />
                   <strong>Vé {index + 1}/{qrImages.length}</strong>
+                  <span>{describeTicketUsage(booking, index + 1)}</span>
                 </div>
               ))}
             </div>

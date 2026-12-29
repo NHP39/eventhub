@@ -17,7 +17,8 @@ export default function EventCard({ event }) {
 
   if (event.status === 'PUBLISHED') {
     if (isUpcoming) {
-      if (event.isSoldOut) {
+      if (event.isSoldOut && event.saleEndTime && now < parseVietnamTime(event.saleEndTime)
+          && (!event.saleStartTime || now >= parseVietnamTime(event.saleStartTime))) {
         badgeText = 'Đã hết vé';
         badgeBg = '#e74c3c';
       } else if (event.onSale === false) {
@@ -73,6 +74,7 @@ export default function EventCard({ event }) {
         </div>
         <div className="event-card-footer">
           <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>Xem chi tiết →</span>
+          {event.isSoldOut && badgeText !== 'Đã hết vé' && <span className="badge">Hết vé</span>}
           {event.isFeatured && (
             <span className="badge" style={{ background: 'rgba(253,121,168,0.2)', color: 'var(--accent)' }}>🔥 Hot</span>
           )}

@@ -41,7 +41,10 @@ public final class EventRules {
     }
 
     public static boolean isAvailableTicket(TicketCategory ticket) {
-        return ticket.getStatus() == TicketStatus.AVAILABLE && ticket.getRemainingQuantity() > 0
-                && Boolean.TRUE.equals(ticket.getZone().getIsActive());
+        return isOfferedTicket(ticket) && ticket.getRemainingQuantity() > 0;
+    }
+
+    public static boolean isOfferedTicket(TicketCategory ticket) {
+        return ticket.getStatus() == TicketStatus.AVAILABLE && Boolean.TRUE.equals(ticket.getZone().getIsActive());
     }
 }

@@ -45,10 +45,14 @@ export default function AdminCheckInPage() {
     setNotice(null);
     try {
       const { data } = await checkInApi.verify(eventId, value);
-      setNotice({ ok: true, text: `${data.message}. ${data.user} · ${data.bookingCode}` });
+      const ticket = data.ticketNumber ? ' · Vé ' + data.ticketNumber : '';
+      setNotice({ ok: true, text: data.user + ' · ' + data.bookingCode + ticket });
       setToken('');
     } catch (error) {
-      setNotice({ text: error.response?.data?.message || 'Không xác nhận được vé. Vui lòng thử lại.' });
+      const result = error.response?.data;
+      setNotice({ duplicate: result?.code === 'ALREADY_CHECKED_IN',
+        text: (result?.message || 'Không xác nhận được vé. Vui lòng thử lại.')
+          + (result?.ticketNumber ? ' · Vé ' + result.ticketNumber : '') });
     } finally {
       busy.current = false;
       setWorking(false);
@@ -104,6 +108,15 @@ export default function AdminCheckInPage() {
     <>
       <div className="admin-header"><h1>Check-in vé QR</h1></div>
       <section className="card" style={{ padding: 24, maxWidth: 640 }}>
+        {notice && (
+          <div role={notice.ok ? 'status' : 'alert'} style={{
+            border: '2px solid ' + (notice.ok ? 'var(--success)' : 'var(--error)'),
+            borderRadius: 8, padding: 12, marginBottom: 16, overflowWrap: 'anywhere'
+          }}>
+            <strong>{notice.ok ? '✓ Cho vào' : notice.duplicate ? '✕ Vé đã dùng' : '✕ Không xác nhận được'}</strong>
+            <div>{notice.text}</div>
+          </div>
+        )}
         <form onSubmit={event => { event.preventDefault(); void submit(token); }}>
           <div className="form-group">
             <label htmlFor="check-in-event">Sự kiện</label>
@@ -128,7 +141,6 @@ export default function AdminCheckInPage() {
           <label htmlFor="check-in-file">Chọn ảnh QR</label>
           <input id="check-in-file" type="file" accept="image/*" disabled={!eventId || working || camera} onChange={readFile} className="form-input" />
         </div>
-        {notice && <p role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
       </section>
     </>
   );

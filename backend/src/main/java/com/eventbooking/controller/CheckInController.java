@@ -9,6 +9,7 @@ import com.eventbooking.exception.ResourceNotFoundException;
 import com.eventbooking.repository.BookingRepository;
 import com.eventbooking.repository.EventRepository;
 import com.eventbooking.security.SecurityUtils;
+import com.eventbooking.service.BookingCheckIn;
 import com.eventbooking.service.EventRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -75,15 +76,18 @@ public class CheckInController {
             throw new BadRequestException("Vé chưa có giao dịch thanh toán hợp lệ");
         }
 
+        int ticketNumber = BookingCheckIn.tokens(booking).indexOf(token) + 1;
+        if (ticketNumber == 0) throw new BadRequestException("Mã vé không hợp lệ");
         String checkedInTokens = booking.getCheckedInTicketTokens();
         // Older orders tracked check-in for the whole booking.
-        if (checkedInTokens == null && Boolean.TRUE.equals(booking.getIsCheckedIn())) {
+        if (BookingCheckIn.isLegacy(booking)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Đơn này đã được check-in theo phiên bản trước"));
         }
         List<String> usedTokens = checkedInTokens == null
                 ? new ArrayList<>() : new ArrayList<>(List.of(checkedInTokens.split(",")));
         if (usedTokens.contains(token)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Vé này đã được check-in trước đó"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Vé này đã được check-in trước đó",
+                    "code", "ALREADY_CHECKED_IN", "ticketNumber", String.valueOf(ticketNumber)));
         }
         usedTokens.add(token);
         booking.setCheckedInTicketTokens(String.join(",", usedTokens));
@@ -92,6 +96,7 @@ public class CheckInController {
 
         return ResponseEntity.ok(Map.of(
                 "message", "Check-in thành công",
+                "ticketNumber", String.valueOf(ticketNumber),
                 "bookingCode", booking.getBookingCode(),
                 "user", booking.getUser().getFullName(),
                 "event", booking.getEvent().getTitle()

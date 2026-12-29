@@ -24,7 +24,7 @@ public class EventStatsResponse {
 
     // Attendance
     private long totalCheckedIn;
-    private double attendanceRate; // checkedIn / confirmed bookings %
+    private double attendanceRate; // confirmed tickets checked in / confirmed tickets sold (%)
 
     // Breakdown per ticket category
     private List<TicketSalesBreakdown> ticketBreakdown;
@@ -51,6 +51,8 @@ public class EventStatsResponse {
         private String fullName;
         private String email;
         private int ticketCount;
+        private int checkedInTicketCount;
+        private boolean legacyCheckIn;
         private BigDecimal totalAmount;
         private String status;
         private Boolean isCheckedIn;
