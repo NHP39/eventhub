@@ -1,16 +1,25 @@
+
 import process from 'node:process';
 
-const backendUrl = URL.parse(process.env.EVENTHUB_BACKEND_ORIGIN?.trim() || '');
-
-if (!backendUrl || backendUrl.protocol !== 'https:' || backendUrl.href !== backendUrl.origin + '/') {
-  throw new Error('Set EVENTHUB_BACKEND_ORIGIN to the HTTPS origin of the EventHub backend, without a path.');
-}
+const backendOrigin = (
+  process.env.EVENTHUB_BACKEND_ORIGIN || ''
+).trim().replace(/\/+$/, '');
 
 export const config = {
   framework: 'vite',
+  buildCommand: 'npm run build',
   outputDirectory: 'dist',
+  installCommand: 'npm ci',
   rewrites: [
-    { source: '/api/:path*', destination: `${backendUrl.origin}/api/:path*` },
-    { source: '/:path*', destination: '/index.html' },
+    ...(backendOrigin
+      ? [{
+          source: '/api/:path*',
+          destination: `${backendOrigin}/api/:path*`,
+        }]
+      : []),
+    {
+      source: '/:path((?!api/|api$).*)',
+      destination: '/index.html',
+    },
   ],
 };
