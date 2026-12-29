@@ -29,6 +29,7 @@ coverage/
 # Demo files kept outside GitHub
 /database/eventhub-data.postgresql.sql
 /Kich_ban_demo_EventHub.docx
+/EVENTHUB_CHATBOT_OPTIMIZATION_REPORT.md
 
 # OS and editor files
 .DS_Store
