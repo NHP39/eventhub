@@ -4,11 +4,12 @@ import { eventApi, getAllPages } from '../services/api';
 import EventSlider from '../components/EventSlider';
 import EventCard from '../components/EventCard';
 import EventArtwork from '../components/EventArtwork';
-import { formatCurrency } from '../utils/helpers';
+import { formatCurrency, vietnamCalendarDate, parseVietnamTime } from '../utils/helpers';
 import { clearRecentlyViewedEvents, getRecentlyViewedEvents, refreshRecentlyViewedEvents } from '../utils/recentEvents';
 
 export default function HomePage() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [featured, setFeatured] = useState([]);
   const [thisWeek, setThisWeek] = useState([]);
   const [thisMonth, setThisMonth] = useState([]);
@@ -54,16 +55,16 @@ export default function HomePage() {
       if (!active) return;
       setRecentlyViewed(refreshRecentlyViewedEvents(allEvents));
       const now = new Date();
-      const weekAhead = new Date(now);
-      weekAhead.setDate(now.getDate() + 7);
-      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const weekAhead = now.getTime() + 7 * 86400000;
+      const [year, month] = vietnamCalendarDate(now).split('-').map(Number);
+      const nextMonth = Date.UTC(year, month, 1) - 7 * 3600000;
       const activeEvents = allEvents
-        .filter(event => ['PUBLISHED', 'ONGOING'].includes(event.status) && new Date(event.endTime) >= now)
+        .filter(event => ['PUBLISHED', 'ONGOING'].includes(event.status) && parseVietnamTime(event.endTime) > now)
         .sort((first, second) => new Date(first.startTime) - new Date(second.startTime));
 
-      setThisWeek(activeEvents.filter(event => new Date(event.startTime) <= weekAhead));
-      setThisMonth(activeEvents.filter(event => new Date(event.startTime) < nextMonth));
-    }).catch(() => { }).finally(() => { if (active) setLoading(false); });
+      setThisWeek(activeEvents.filter(event => parseVietnamTime(event.startTime) <= weekAhead));
+      setThisMonth(activeEvents.filter(event => parseVietnamTime(event.startTime) < nextMonth));
+    }).catch(() => { if (active) setLoadError(true); }).finally(() => { if (active) setLoading(false); });
     return () => {
       active = false;
       window.removeEventListener('recent-events-updated', handleRecentUpdate);
@@ -86,6 +87,12 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, [featured]);
 
+  if (loadError) return (
+    <div className="container section empty-state" role="alert">
+      <p>Không thể tải danh sách sự kiện.</p>
+      <button className="btn btn-outline" onClick={() => window.location.reload()}>Thử lại</button>
+    </div>
+  );
   if (loading) return <div className="container section"><div className="spinner" /></div>;
 
   return (

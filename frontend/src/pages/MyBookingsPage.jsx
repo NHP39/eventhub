@@ -11,6 +11,7 @@ export default function MyBookingsPage() {
   const { user } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [page, setPage] = useState(0);
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState('ALL');
@@ -18,7 +19,7 @@ export default function MyBookingsPage() {
   useEffect(() => {
     getAllPages(bookingApi.getMy)
       .then(setBookings)
-      .catch(() => setBookings([]))
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -29,6 +30,13 @@ export default function MyBookingsPage() {
   const totalPages = Math.ceil(filteredBookings.length / PAGE_SIZE);
   const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
   const visibleBookings = filteredBookings.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  if (loadError) return (
+    <div className="container section empty-state" role="alert">
+      <p>Không thể tải danh sách vé.</p>
+      <button className="btn btn-outline" onClick={() => window.location.reload()}>Thử lại</button>
+    </div>
+  );
 
   const updateKeyword = (value) => {
     setKeyword(value);
@@ -67,6 +75,7 @@ export default function MyBookingsPage() {
             <option value="PENDING">Chờ thanh toán</option>
             <option value="CONFIRMED">Đã thanh toán</option>
             <option value="CANCELLED">Đã hủy</option>
+            <option value="EXPIRED">{STATUS_LABELS.EXPIRED}</option>
             <option value="CHECKED_IN">Đã check-in</option>
           </select>
         </div>

@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String> recent, Long page) {
     record Ref(long id,String title,LocalDate day) {}
-    static final List<String> FIELDS=List.of("keyword","category","city","tier","from","to","hour","startMinute","flexHour",
+    static final List<String> FIELDS=List.of("keyword","activity","category","city","tier","from","to","hour","startMinute","flexHour",
             "budget","quantity","strict","perTicket","cheapest","fixedCity","fixedDate","fixedCategory","exactOnly");
 
     static Conversation empty(){
@@ -63,8 +63,10 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         if(plan.has("hour") || plan.has("from") || ChatIntent.flexibleHour(t)) p.remove(List.of("hour","startMinute","flexHour"));
         if(plan.has("from")||plan.has("to")) p.remove(List.of("from","to","fixedDate"));
         if(plan.has("category") && !plan.get("category").equals(filters.get("category"))){
-            p.remove(List.of("keyword","tier","fixedCategory"));
+            p.remove(List.of("keyword","activity","tier","fixedCategory"));
         }
+        if(plan.hasNonNull("activity") && !plan.get("activity").equals(filters.get("activity")))
+            p.remove(List.of("keyword","tier"));
         if(plan.has("keyword") && !plan.get("keyword").equals(filters.get("keyword"))) p.remove("tier");
         if(plan.has("budget")) p.remove(List.of("perTicket","strict"));
         if(plan.has("city")) p.remove("fixedCity");
@@ -87,7 +89,7 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         if(t.equals("moi nguoi")) p.put("perTicket",true);
         if(t.contains("moi ngay")||t.contains("ngay nao cung duoc")) p.remove(List.of("from","to","fixedDate"));
         if(t.contains("gio nao cung duoc")) p.remove(List.of("hour","startMinute"));
-        if(t.contains("the loai nao cung duoc")) p.remove(List.of("category","keyword"));
+        if(t.contains("the loai nao cung duoc")) p.remove(List.of("category","keyword","activity"));
         if(t.contains("khong gioi han ngan sach")) p.remove(List.of("budget","strict","perTicket"));
         p.remove("resultCount");
         var requested=RESULT_COUNT.matcher(t);
@@ -116,6 +118,24 @@ record Conversation(ObjectNode filters, List<Ref> shown, Ref focus, List<String>
         String t=ChatController.fold(message).replaceAll("\\s+"," ");
         var p=fallback(message,eventPage!=null,today);
         if(p.path("action").asText().equals("invalidDate")) return p;
+        if(p.hasNonNull("activity") && Set.of("search","help","detail").contains(p.path("action").asText())){
+            String activity=p.path("activity").asText();
+            boolean sameActivity=activity.equals(filters.path("activity").asText());
+            if(!sameActivity && filters.hasNonNull("activity") && (t.contains("so voi") || ChatIntent.compare(t))){
+                p.remove(List.of("activity","category"));
+                return p.put("action","compare").put("followUp",true).put("compareActivity",activity);
+            }
+            if(sameActivity && focus!=null && !p.has("city") && !p.has("from") && ChatIntent.priceQuestion(t))
+                return p.put("action","detail").put("followUp",true);
+            return p.put("action","search").put("followUp",sameActivity && !ChatIntent.shift(t));
+        }
+        if(filters.hasNonNull("activity") && !p.has("city") && !p.has("category") && !p.has("from")
+                && !p.has("choice") && !ChatIntent.compare(t) && !ChatIntent.shift(t)
+                && !CHANGE.matcher(t).find()
+                && (ChatIntent.priceQuestion(t) || p.has("quantity") &&
+                    Set.of("search","help","detail").contains(p.path("action").asText()))){
+            return p.put("action",focus==null?"search":"detail").put("followUp",true);
+        }
         if(filters.path("askedHour").asBoolean() && t.matches("(co|ok|dong y|duoc|co nhe|u|uh|duoc nhe)[!. ]*"))
             return p.put("action","search").put("followUp",true).put("flexHour",true)
                     .put("fixedCity",true).put("fixedCategory",true);

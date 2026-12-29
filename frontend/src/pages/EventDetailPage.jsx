@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import api, { eventApi, bookingApi, favoriteApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { saveRecentlyViewedEvent } from '../utils/recentEvents';
-import { formatCurrency, formatDate, CATEGORY_LABELS, CATEGORY_COLORS } from '../utils/helpers';
+import { formatCurrency, formatDate, vietnamCalendarDate, parseVietnamTime, CATEGORY_LABELS, CATEGORY_COLORS } from '../utils/helpers';
 import { HiCalendar, HiLocationMarker, HiMinus, HiPlus, HiChevronDown, HiChevronRight, HiHeart, HiOutlineHeart } from 'react-icons/hi';
 import EventCard from '../components/EventCard';
 import EventArtwork from '../components/EventArtwork';
@@ -11,6 +11,10 @@ import toast from 'react-hot-toast';
 
 export default function EventDetailPage() {
   const { id } = useParams();
+  return <EventDetails key={id} id={id} />;
+}
+
+function EventDetails({ id }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [event, setEvent] = useState(null);
@@ -32,9 +36,10 @@ export default function EventDetailPage() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setRelatedEvents([]);
+    let active = true;
     eventApi.getById(id)
       .then(res => {
+        if (!active) return;
         setEvent(res.data);
         if (['PUBLISHED', 'ONGOING', 'COMPLETED', 'CANCELLED'].includes(res.data.status)) saveRecentlyViewedEvent(res.data);
         // Fetch related events by same category
@@ -44,14 +49,17 @@ export default function EventDetailPage() {
             .then(r => {
               const now = new Date();
               const items = (r.data?.content || [])
-                .filter(e => e.id !== ev.id && new Date(e.endTime) >= now)
+                .filter(e => e.id !== ev.id && parseVietnamTime(e.endTime) > now)
                 .slice(0, 4);
               setRelatedEvents(items);
             }).catch(() => {});
         }
       })
-      .catch(() => toast.error('Không tìm thấy sự kiện'))
-      .finally(() => setLoading(false));
+      .catch(err => {
+        if (active) toast.error(err.response?.data?.message || 'Không tải được sự kiện');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   useEffect(() => {
@@ -127,8 +135,7 @@ export default function EventDetailPage() {
 
     if (!user) { 
       toast.error('Hãy đăng nhập để đặt vé!');
-      sessionStorage.setItem('pendingBooking', JSON.stringify(bookingPayload));
-      navigate('/login');
+      navigate('/login', { state: { pendingBooking: bookingPayload } });
       return; 
     }
 
@@ -154,7 +161,7 @@ export default function EventDetailPage() {
   const asVietnamTime = value => new Date(value && !/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value + "+07:00" : value);
   const startDate = asVietnamTime(event.startTime);
   const endDate = asVietnamTime(event.endTime);
-  const isEnded = endDate < now;
+  const isEnded = endDate <= now;
   const isUpcoming = startDate > now;
   const isOngoing = !isEnded && !isUpcoming;
 
@@ -374,8 +381,11 @@ export default function EventDetailPage() {
 
             {/* Calendar Widget */}
             {(() => {
-              const startYear = startDate.getFullYear();
-              const startMonth = startDate.getMonth();
+              const today = new Date(vietnamCalendarDate(now) + 'T00:00:00');
+              const calendarStart = new Date(event.startTime);
+              const calendarEnd = new Date(event.endTime);
+              const startYear = calendarStart.getFullYear();
+              const startMonth = calendarStart.getMonth();
               const firstDay = new Date(startYear, startMonth, 1);
               const lastDay = new Date(startYear, startMonth + 1, 0);
               
@@ -393,8 +403,8 @@ export default function EventDetailPage() {
               
               // Current month days
               const totalDays = lastDay.getDate();
-              const eventStartDay = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-              const eventEndDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+              const eventStartDay = new Date(calendarStart.getFullYear(), calendarStart.getMonth(), calendarStart.getDate());
+              const eventEndDay = new Date(calendarEnd.getFullYear(), calendarEnd.getMonth(), calendarEnd.getDate());
               
               // Calculate number of event days in this month
               let eventDaysCount = 0;
@@ -404,19 +414,7 @@ export default function EventDetailPage() {
                 const hasEvent = thisDay >= eventStartDay && thisDay <= eventEndDay;
                 if (hasEvent) eventDaysCount++;
                 
-                // Allow booking if it's an event day AND it's strictly in the future (tomorrow or later) when ONGOING
-                let isSelectable = false;
-                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                
-                if (hasEvent) {
-                  if (event.status === 'ONGOING' || (event.status === 'PUBLISHED' && isOngoing)) {
-                    // For ongoing event, can only select from tomorrow
-                    if (thisDay > today) isSelectable = true;
-                  } else if (event.status === 'PUBLISHED' && isUpcoming) {
-                    isSelectable = true;
-                  }
-                }
-                
+                const isSelectable = hasEvent && !isPurchaseLocked;
                 const isSelected = selectedDate && selectedDate.getTime() === thisDay.getTime();
                 const isToday = thisDay.getTime() === today.getTime();
                 

@@ -23,6 +23,7 @@ public class EventResponse {
     private LocalDateTime saleEndTime;
     private Boolean onSale;
     private EventStatus status;
+    private boolean readyForApproval;
     private Boolean isFeatured;
     private Boolean isSoldOut;
     private Double minPrice;

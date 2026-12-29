@@ -10,10 +10,12 @@ const PAGE_SIZE = 12;
 export default function EventsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
   const [loadError, setLoadError] = useState('');
   const keyword = searchParams.get('keyword') || '';
   const category = searchParams.get('category') || '';
+  const queryKey = JSON.stringify([category, keyword]);
+  const loading = queryKey !== loadedKey;
   const page = Math.max(0, Number.parseInt(searchParams.get('page') || '0', 10) || 0);
   const filters = {
     fromDate: searchParams.get('fromDate') || '',
@@ -26,17 +28,15 @@ export default function EventsPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError('');
     const params = {};
     if (category) params.category = category;
     if (keyword) params.keyword = keyword;
     getAllPages(eventApi.getAllPublic, params)
-      .then(rows => { if (active) setEvents(rows); })
+      .then(rows => { if (active) { setEvents(rows); setLoadError(''); } })
       .catch(error => { if (active) { setEvents([]); setLoadError(error.response?.data?.message || 'Không tải được sự kiện'); } })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => { if (active) setLoadedKey(queryKey); });
     return () => { active = false; };
-  }, [category, keyword]);
+  }, [category, keyword, queryKey]);
 
   const priceFields = [filters.minPrice, filters.maxPrice].filter(Boolean).map(Number);
   const filterError = (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate)

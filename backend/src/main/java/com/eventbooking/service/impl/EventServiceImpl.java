@@ -182,8 +182,6 @@ public class EventServiceImpl implements EventService {
                     .orElseThrow(() -> new ResourceNotFoundException("User", "id", securityUtils.getCurrentUserId()));
         }
 
-        EventStatus initialStatus = (manager != null) ? EventStatus.PENDING_REVIEW : EventStatus.DRAFT;
-
         Event event = Event.builder()
                 .venue(venue)
                 .manager(manager)
@@ -203,7 +201,7 @@ public class EventServiceImpl implements EventService {
                 .endTime(request.getEndTime())
                 .saleStartTime(request.getSaleStartTime())
                 .saleEndTime(request.getSaleEndTime())
-                .status(initialStatus)
+                .status(EventStatus.DRAFT)
                 .isFeatured(request.getIsFeatured() != null ? request.getIsFeatured() : false)
                 .build();
 
@@ -307,7 +305,8 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional
     public void updateEventStatus(Long id, EventStatus status) {
-        Long venueId = status == EventStatus.PUBLISHED ? eventRepository.findVenueId(id)
+        boolean needsReviewValidation = status == EventStatus.PENDING_REVIEW || status == EventStatus.PUBLISHED;
+        Long venueId = needsReviewValidation ? eventRepository.findVenueId(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Event", "id", id)) : null;
         if (venueId != null) lockActiveVenue(venueId);
         Event event = eventRepository.findByIdForUpdate(id)
@@ -324,6 +323,9 @@ public class EventServiceImpl implements EventService {
 
         EventStatus current = event.getStatus();
         if (status == current) return;
+        if (current == EventStatus.DRAFT && status == EventStatus.PUBLISHED && event.getManager() != null) {
+            throw new BadRequestException("Sự kiện của ban tổ chức cần được gửi duyệt trước khi xuất bản");
+        }
         boolean allowed = switch (current) {
             case DRAFT -> status == EventStatus.PENDING_REVIEW || status == EventStatus.PUBLISHED || status == EventStatus.CANCELLED;
             case PENDING_REVIEW -> status == EventStatus.DRAFT || status == EventStatus.PUBLISHED || status == EventStatus.CANCELLED;
@@ -340,13 +342,15 @@ public class EventServiceImpl implements EventService {
         if (status == EventStatus.CANCELLED && hasLiveBookings(id)) {
             throw new BadRequestException("Sự kiện có đơn còn hiệu lực phải dùng luồng yêu cầu hủy");
         }
-        if (status == EventStatus.PUBLISHED) {
+        if (needsReviewValidation) {
             if (!event.getVenue().getId().equals(venueId)) throw new BadRequestException("Địa điểm đã thay đổi. Vui lòng thử lại");
+            if (!event.getEndTime().isAfter(event.getStartTime())) {
+                throw new BadRequestException("Thời gian kết thúc phải sau thời gian bắt đầu");
+            }
             EventRules.validateSaleWindow(event.getSaleStartTime(), event.getSaleEndTime(), event.getStartTime());
             if (!event.getSaleEndTime().isAfter(EventRules.now())) throw new BadRequestException("Thời gian mở bán đã kết thúc");
             checkOverlap(venueId, id, event.getStartTime(), event.getEndTime());
-            if (ticketCategoryRepository.findByEventId(id).stream().noneMatch(t -> t.getStatus() == com.eventbooking.entity.enums.TicketStatus.AVAILABLE
-                    && t.getRemainingQuantity() > 0 && Boolean.TRUE.equals(t.getZone().getIsActive()))) {
+            if (ticketCategoryRepository.findByEventId(id).stream().noneMatch(EventRules::isAvailableTicket)) {
                 throw new BadRequestException("Sự kiện cần ít nhất một hạng vé đang bán còn tồn kho");
             }
         }

@@ -88,6 +88,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneral(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse error) {
+            return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders())
+                    .body(ApiResponse.error("Yêu cầu không hợp lệ hoặc tài nguyên không tồn tại"));
+        }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("Đã xảy ra lỗi hệ thống. Vui lòng thử lại."));
     }

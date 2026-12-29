@@ -6,8 +6,8 @@ import com.eventbooking.entity.Booking;
 import com.eventbooking.entity.BookingDetail;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.stream.Collectors;
+import java.math.BigDecimal;
+import java.util.List;
 
 @Component
 public class BookingMapper {
@@ -23,6 +23,8 @@ public class BookingMapper {
     }
 
     public BookingResponse toResponse(Booking booking, boolean includeQr) {
+        List<BookingDetailResponse> details = booking.getBookingDetails() == null ? List.of()
+                : booking.getBookingDetails().stream().map(this::toDetailResponse).toList();
         return BookingResponse.builder()
                 .id(booking.getId())
                 .bookingCode(booking.getBookingCode())
@@ -33,6 +35,7 @@ public class BookingMapper {
                 .eventTitle(booking.getEvent().getTitle())
                 .totalTickets(booking.getTotalTickets())
                 .totalAmount(booking.getTotalAmount())
+                .serviceFee(serviceFee(booking.getTotalAmount(), details))
                 .expiresAt(booking.getExpiresAt())
                 .zalopayStarted(booking.getZalopayTransactionId() != null)
                 .status(booking.getStatus())
@@ -43,15 +46,21 @@ public class BookingMapper {
                 .note(booking.getNote())
                 .bookingDate(booking.getBookingDate())
                 .eventDate(booking.getEventDate())
-                .bookingDetails(booking.getBookingDetails() != null
-                        ? booking.getBookingDetails().stream()
-                            .map(this::toDetailResponse)
-                            .collect(Collectors.toList())
-                        : Collections.emptyList())
+                .bookingDetails(details)
                 .payment(booking.getPayment() != null
                         ? paymentMapper.toResponse(booking.getPayment()) : null)
                 .createdAt(booking.getCreatedAt())
                 .build();
+    }
+
+    private BigDecimal serviceFee(BigDecimal total, List<BookingDetailResponse> details) {
+        if (total == null || details.isEmpty() || details.stream().anyMatch(detail -> detail.getSubtotal() == null)) {
+            return null;
+        }
+        BigDecimal ticketSubtotal = details.stream().map(BookingDetailResponse::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal fee = total.subtract(ticketSubtotal);
+        return fee.signum() < 0 ? null : fee;
     }
 
     public BookingDetailResponse toDetailResponse(BookingDetail detail) {

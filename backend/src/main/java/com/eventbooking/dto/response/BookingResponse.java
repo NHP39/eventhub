@@ -21,6 +21,7 @@ public class BookingResponse {
     private String eventTitle;
     private Integer totalTickets;
     private BigDecimal totalAmount;
+    private BigDecimal serviceFee;
     private LocalDateTime expiresAt;
     private boolean zalopayStarted;
     private BookingStatus status;

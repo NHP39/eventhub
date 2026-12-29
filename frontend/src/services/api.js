@@ -4,6 +4,7 @@ const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -50,7 +51,7 @@ export const eventApi = {
   update: (id, data) => api.put(`/events/${id}`, data),
   updateStatus: (id, status) => api.patch(`/events/${id}/status`, null, { params: { status } }),
   delete: (id) => api.delete(`/events/${id}`),
-  getAll: (params) => api.get('/events/admin/all', { params }),
+  getAll: (params, signal) => api.get('/events/admin/all', { params, signal }),
   getStats: (id) => api.get(`/events/${id}/stats`),
 };
 
@@ -99,12 +100,14 @@ export const bookingApi = {
 };
 
 // ── Payments ───────────────────────────────────
+const paymentTimeout = 60000;
+
 export const paymentApi = {
-  process: (data) => api.post('/payment', data),
+  process: (data) => api.post('/payment', data, { timeout: paymentTimeout }),
   getByBooking: (bookingId) => api.get(`/payment/booking/${bookingId}`),
-  createZaloPayOrder: (bookingId) => api.post('/payment/create-zalopay-order', { bookingId }),
-  verifyZaloPayReturn: (params) => api.get('/payment/zalopay-return', { params }),
-  getResultByBookingId: (bookingId) => api.get('/payment/result', { params: { bookingId } }),
+  createZaloPayOrder: (bookingId) => api.post('/payment/create-zalopay-order', { bookingId }, { timeout: paymentTimeout }),
+  verifyZaloPayReturn: (params) => api.get('/payment/zalopay-return', { params, timeout: paymentTimeout }),
+  getResultByBookingId: (bookingId) => api.get('/payment/result', { params: { bookingId }, timeout: paymentTimeout }),
 };
 
 // ── Users ──────────────────────────────────────
@@ -138,6 +141,7 @@ const uploadFile = (url, file) => {
   const formData = new FormData();
   formData.append('file', file);
   return api.post(url, formData, {
+    timeout: 90000,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 };
@@ -158,15 +162,32 @@ export const checkInApi = {
   verify: (eventId, token) => api.post(`/checkin/events/${eventId}`, { token }),
 };
 
-export async function getAllPages(request, params = {}) {
+export async function getAllPages(request, params = {}, signal) {
   const rows = [];
-  let page = 0;
-  let last = false;
-  while (!last) {
-    const { data } = await request({ ...params, page, size: 100 });
-    rows.push(...data.content);
-    page += 1;
-    last = data.last === true || page >= data.totalPages || data.content.length === 0;
+  const seen = new Set();
+  let pageLimit = 1;
+  for (let page = 0; page < pageLimit; page += 1) {
+    signal?.throwIfAborted();
+    const { data } = await request({ ...params, page, size: 100 }, signal);
+    if (Array.isArray(data) && page === 0) return data;
+    if (!Array.isArray(data?.content) || (data.page != null && data.page !== page)) {
+      throw new Error('Dữ liệu phân trang không hợp lệ');
+    }
+    if (page === 0 && Number.isSafeInteger(data.totalPages) && data.totalPages >= 0) {
+      pageLimit = data.totalPages;
+    } else if (page === 0 && data.last === false) {
+      throw new Error('Thiếu tổng số trang');
+    }
+
+    const previousCount = rows.length;
+    for (const row of data.content) {
+      if (row.id != null && seen.has(row.id)) continue;
+      if (row.id != null) seen.add(row.id);
+      rows.push(row);
+    }
+    if (!data.content.length) break;
+    if (rows.length === previousCount) throw new Error('Máy chủ trả lại trang dữ liệu đã tải');
+    if (data.last === true) break;
   }
   return rows;
 }

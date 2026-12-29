@@ -1,7 +1,9 @@
 package com.eventbooking.service;
 
 import com.eventbooking.entity.Event;
+import com.eventbooking.entity.TicketCategory;
 import com.eventbooking.entity.enums.EventStatus;
+import com.eventbooking.entity.enums.TicketStatus;
 import com.eventbooking.exception.BadRequestException;
 
 import java.time.LocalDateTime;
@@ -28,8 +30,18 @@ public final class EventRules {
     }
 
     public static void validateSaleWindow(LocalDateTime saleStart, LocalDateTime saleEnd, LocalDateTime eventStart) {
-        if (saleStart == null || saleEnd == null || !saleStart.isBefore(saleEnd) || saleEnd.isAfter(eventStart)) {
+        if (!hasValidSaleWindow(saleStart, saleEnd, eventStart)) {
             throw new BadRequestException("Mở bán phải trước khi đóng bán và đóng bán không được sau giờ bắt đầu sự kiện");
         }
+    }
+
+    public static boolean hasValidSaleWindow(LocalDateTime saleStart, LocalDateTime saleEnd, LocalDateTime eventStart) {
+        return saleStart != null && saleEnd != null && eventStart != null
+                && saleStart.isBefore(saleEnd) && !saleEnd.isAfter(eventStart);
+    }
+
+    public static boolean isAvailableTicket(TicketCategory ticket) {
+        return ticket.getStatus() == TicketStatus.AVAILABLE && ticket.getRemainingQuantity() > 0
+                && Boolean.TRUE.equals(ticket.getZone().getIsActive());
     }
 }

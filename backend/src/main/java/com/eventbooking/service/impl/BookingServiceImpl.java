@@ -2,6 +2,7 @@ package com.eventbooking.service.impl;
 
 import com.eventbooking.dto.request.BookingDetailRequest;
 import com.eventbooking.dto.request.BookingRequest;
+import org.springframework.security.access.AccessDeniedException;
 import com.eventbooking.dto.response.BookingResponse;
 import com.eventbooking.dto.response.PageResponse;
 import com.eventbooking.entity.*;
@@ -190,7 +191,7 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
         // Users can only see their own bookings (admin check done at controller level)
         if (!booking.getUser().getId().equals(userId)) {
-            throw new BadRequestException("Bạn không có quyền xem đơn đặt vé này");
+            throw new AccessDeniedException("Bạn không có quyền xem đơn đặt vé này");
         }
         return bookingMapper.toResponse(booking);
     }
@@ -217,7 +218,7 @@ public class BookingServiceImpl implements BookingService {
         if (booking == null) throw new ResourceNotFoundException("Booking", "id", id);
 
         if (!booking.getUser().getId().equals(userId)) {
-            throw new BadRequestException("Bạn không có quyền hủy đơn đặt vé này");
+            throw new AccessDeniedException("Bạn không có quyền hủy đơn đặt vé này");
         }
 
         if (booking.getStatus() == BookingStatus.CANCELLED || booking.getStatus() == BookingStatus.EXPIRED) return;
@@ -256,7 +257,7 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", id));
         if (!booking.getUser().getId().equals(userId)) {
-            throw new BadRequestException("Bạn không có quyền xem mã QR này");
+            throw new AccessDeniedException("Bạn không có quyền xem mã QR này");
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED || booking.getEvent().getStatus() == EventStatus.CANCELLED) {
             throw new BadRequestException("Vé hiện không có hiệu lực");

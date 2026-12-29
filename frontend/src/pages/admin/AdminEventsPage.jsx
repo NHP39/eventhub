@@ -2,7 +2,7 @@ import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AdminDialog from '../../components/AdminDialog';
-import { eventApi, venueApi, uploadApi } from '../../services/api';
+import { eventApi, venueApi, uploadApi, getAllPages } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateTime, CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../../utils/helpers';
 import toast from 'react-hot-toast';
@@ -68,23 +68,27 @@ export default function AdminEventsPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
 
-  const loadData = async () => {
+  const loadData = async (signal) => {
     setLoading(true);
     try {
       const [evRes, vnRes] = await Promise.all([
-        eventApi.getAll({ page: 0, size: 50 }),
+        getAllPages(eventApi.getAll, {}, signal),
         venueApi.getAll()
       ]);
-      setEvents(evRes.data.content || evRes.data);
+      setEvents(evRes);
       setVenues(vnRes.data.content || vnRes.data);
-    } catch (err) {
-      toast.error('Tải dữ liệu thất bại');
+    } catch {
+      if (!signal?.aborted) toast.error('Tải dữ liệu thất bại');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
+  }, []);
 
   const formatForInput = (dateString) => {
     if (!dateString) return '';
@@ -98,7 +102,21 @@ export default function AdminEventsPage() {
     setBannerPreview(''); setThumbnailPreview(''); setMapPreview(''); setOrganizerLogoPreview('');
   };
 
-  const openModal = (event = null) => {
+  const [opening, setOpening] = useState(false);
+  const openModal = async (summary = null) => {
+    let event = null;
+    if (summary) {
+      setOpening(true);
+      try {
+        const response = await eventApi.getById(summary.id);
+        event = response.data;
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Không tải được thông tin chi tiết sự kiện');
+        return;
+      } finally {
+        setOpening(false);
+      }
+    }
     resetFileStates();
     setModalStep(1);
     if (event) {
@@ -185,30 +203,38 @@ export default function AdminEventsPage() {
     setSubmitting(true);
     try {
       let eventId = currentEventId;
-      let createdEventData = null;
+      let savedEvent;
 
       if (isEditMode) {
-        await eventApi.update(currentEventId, formData);
+        ({ data: savedEvent } = await eventApi.update(currentEventId, formData));
         toast.success('Cập nhật sự kiện thành công');
       } else {
         const res = await eventApi.create(formData);
         eventId = res.data.id;
-        createdEventData = res.data;
+        savedEvent = res.data;
+        setCurrentEventId(eventId);
+        setIsEditMode(true);
         toast.success('Đã lưu thông tin cơ bản. Vui lòng thiết lập Khu vực & Vé để hoàn tất!');
       }
 
-      // Upload files if selected
-      if (bannerFile) await uploadApi.eventBanner(eventId, bannerFile);
-      if (thumbnailFile) await uploadApi.eventThumbnail(eventId, thumbnailFile);
-      if (mapFile) await uploadApi.eventMap(eventId, mapFile);
-      if (organizerLogoFile) await uploadApi.eventOrganizerLogo(eventId, organizerLogoFile);
-
-      if (bannerFile || thumbnailFile || mapFile || organizerLogoFile) {
-        toast.success('Upload ảnh thành công!');
+      const uploads = [
+        [bannerFile, uploadApi.eventBanner],
+        [thumbnailFile, uploadApi.eventThumbnail],
+        [mapFile, uploadApi.eventMap],
+        [organizerLogoFile, uploadApi.eventOrganizerLogo],
+      ];
+      try {
+        for (const [file, upload] of uploads) {
+          if (file) await upload(eventId, file);
+        }
+      } catch (error) {
+        setIsModalOpen(false);
+        loadData();
+        toast.error(error.response?.data?.message || 'Đã lưu sự kiện. Hãy mở Sửa để tải lại ảnh bị lỗi.');
+        return;
       }
 
-      let loadedEvent = isEditMode ? { ...formData } : createdEventData;
-      loadedEvent.id = eventId;
+      const loadedEvent = { ...savedEvent, id: eventId };
 
       // Gắn tên venue vào để hiển thị mượt mà hơn
       const selectedVenue = venues.find(v => v.id == loadedEvent.venueId);
@@ -250,6 +276,7 @@ export default function AdminEventsPage() {
 
   const handleStatusChange = async (id, status) => {
     const messages = {
+      PENDING_REVIEW: 'Gửi sự kiện này cho quản trị viên duyệt?',
       PUBLISHED: 'Bạn có chắc chắn xuất bản sự kiện này?',
       CANCELLED: 'Bạn có chắc chắn hủy sự kiện này? Người đã đặt vé sẽ nhận email thông báo.',
       DRAFT: 'Chuyển sự kiện về trạng thái nháp?',
@@ -273,7 +300,7 @@ export default function AdminEventsPage() {
     try {
       const res = await api.get(`/event-cancellations/stats/${event.id}`);
       setCancelStats(res.data);
-    } catch (err) {
+    } catch {
       toast.error('Lỗi khi tính toán số liệu hủy');
     }
   };
@@ -304,8 +331,11 @@ export default function AdminEventsPage() {
     const actions = [];
 
     if (isAdmin) {
-      if (event.status === 'DRAFT' || event.status === 'PENDING_REVIEW') {
+      if (event.status === 'PENDING_REVIEW' && event.readyForApproval) {
         actions.push({ label: '✅ Duyệt & Xuất bản', status: 'PUBLISHED', color: '#27ae60' });
+      }
+      if (event.status === 'DRAFT' && event.managerId == null) {
+        actions.push({ label: 'Xuất bản', status: 'PUBLISHED', color: '#27ae60' });
       }
       if (event.status === 'PUBLISHED') {
         actions.push({ label: '❌ Hủy sự kiện', status: 'CANCELLED', color: '#e74c3c' });
@@ -316,6 +346,9 @@ export default function AdminEventsPage() {
     }
 
     if (isManager) {
+      if (event.status === 'DRAFT') {
+        actions.push({ label: 'Gửi duyệt', status: 'PENDING_REVIEW', color: '#27ae60' });
+      }
       if (event.status === 'DRAFT' || event.status === 'PENDING_REVIEW') {
         actions.push({ label: '❌ Hủy', status: 'CANCELLED', color: '#e74c3c' });
       }
@@ -342,7 +375,7 @@ export default function AdminEventsPage() {
   const labelStyle = { display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 };
   const selectStyle = { ...inputStyle, background: 'var(--bg-card)' };
 
-  const ImageUploadField = ({ label, preview, existingUrl, onChange, hint }) => (
+  const ImageUploadField = ({ label, preview, onChange, hint }) => (
     <div style={{ flex: 1 }}>
       <label style={labelStyle}>{label}</label>
       <div style={{
@@ -377,7 +410,7 @@ export default function AdminEventsPage() {
           <h1>📅 {isManager ? 'Sự kiện của tôi' : 'Quản lý Sự kiện'}</h1>
           {isManager && <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.9rem' }}>Sự kiện bạn tạo sẽ được Admin duyệt trước khi xuất bản</p>}
         </div>
-        <button className="btn btn-primary" onClick={() => openModal()}>+ Tạo sự kiện</button>
+        <button className="btn btn-primary" disabled={opening} onClick={() => openModal()}>+ Tạo sự kiện</button>
       </div>
 
       {loading ? <div className="spinner" /> : (
@@ -422,8 +455,8 @@ export default function AdminEventsPage() {
                       {/* Edit: only for DRAFT/PENDING_REVIEW */}
                       {(e.status === 'DRAFT' || e.status === 'PENDING_REVIEW') && (
                         <>
-                          <button className="btn btn-sm" style={{ background: '#0984e3', color: '#fff' }} onClick={() => openModal(e)}>Sửa</button>
-                          <button className="btn btn-sm" style={{ background: '#fdcb6e', color: '#000' }} onClick={() => { setConfigEvent(e); setModalStep(2); setIsModalOpen(true); }}>🎟️ Vé & Zone</button>
+                          <button className="btn btn-sm" style={{ background: '#0984e3', color: '#fff' }} disabled={opening} onClick={() => openModal(e)}>Sửa</button>
+                          <button className="btn btn-sm" style={{ background: '#fdcb6e', color: '#000' }} disabled={opening} onClick={() => { setConfigEvent(e); setModalStep(2); setIsModalOpen(true); }}>🎟️ Vé & Zone</button>
                         </>
                       )}
 
@@ -455,7 +488,7 @@ export default function AdminEventsPage() {
             <div className="admin-dialog-header" style={{ borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 10, borderRadius: '16px 16px 0 0' }}>
               <div>
                 <h2 id="admin-dialog-heading" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>{modalStep === 2 ? '⚙️ Thiết lập chi tiết sự kiện' : (isEditMode ? '✏️ Sửa sự kiện' : '🎉 Tạo sự kiện mới')}</h2>
-                {modalStep === 1 && isManager && !isEditMode && <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#e67e22' }}>⏳ Sự kiện sẽ ở trạng thái "Chờ duyệt" sau khi tạo</p>}
+                {modalStep === 1 && isManager && !isEditMode && <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#e67e22' }}>Sự kiện được lưu nháp. Hãy cấu hình lịch và hạng vé trước khi gửi duyệt.</p>}
                 {modalStep === 2 && <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: 'var(--primary)' }}>{configEvent?.title}</p>}
               </div>
               <button style={{ background: 'var(--bg-lighter)', border: 'none', color: 'var(--text-secondary)', fontSize: '1.2rem', cursor: 'pointer', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => { setIsModalOpen(false); loadData(); }} aria-label="Đóng hộp thoại">&times;</button>

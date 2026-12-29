@@ -34,7 +34,7 @@ export default function ProfilePage() {
       })
       .catch(() => toast.error('Lỗi tải thông tin'))
       .finally(() => setLoadingProfile(false));
-  }, [user]);
+  }, [navigate, user]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

@@ -1,15 +1,14 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { HiCalendar, HiLocationMarker } from 'react-icons/hi';
-import { formatDateTime, CATEGORY_LABELS, CATEGORY_COLORS } from '../utils/helpers';
+import { formatDateTime, parseVietnamTime, CATEGORY_LABELS, CATEGORY_COLORS } from '../utils/helpers';
 import EventArtwork from './EventArtwork';
 
 export default function EventCard({ event }) {
-  const navigate = useNavigate();
 
   const now = new Date();
-  const startDate = new Date(event.startTime);
-  const endDate = new Date(event.endTime);
-  const isEnded = endDate < now;
+  const startDate = parseVietnamTime(event.startTime);
+  const endDate = parseVietnamTime(event.endTime);
+  const isEnded = endDate <= now;
   const isUpcoming = startDate > now;
   const isOngoing = !isEnded && !isUpcoming;
 
@@ -22,7 +21,7 @@ export default function EventCard({ event }) {
         badgeText = 'Đã hết vé';
         badgeBg = '#e74c3c';
       } else if (event.onSale === false) {
-        badgeText = event.saleStartTime && Date.now() < new Date(`${event.saleStartTime}+07:00`).getTime() ? 'Chưa mở bán' : 'Đã đóng bán';
+        badgeText = event.saleStartTime && now < parseVietnamTime(event.saleStartTime) ? 'Chưa mở bán' : 'Đã đóng bán';
         badgeBg = '#64748b';
       } else {
         badgeText = 'Đang mở bán';
@@ -50,7 +49,7 @@ export default function EventCard({ event }) {
   }
 
   return (
-    <div className="card event-card fade-in" onClick={() => navigate(`/events/${event.id}`)} style={{ cursor: 'pointer' }}>
+    <Link className="card event-card fade-in" to={`/events/${event.id}`} style={{ cursor: 'pointer' }}>
       <div className="event-card-img">
         <EventArtwork sources={[event.thumbnailUrl, event.bannerUrl, event.imageUrl]} alt={event.title} />
         <div className="event-card-badge">
@@ -70,7 +69,7 @@ export default function EventCard({ event }) {
         <h3 className="event-card-title">{event.title}</h3>
         <div className="event-card-meta">
           <span><HiCalendar /> {formatDateTime(event.startTime)}</span>
-          <span><HiLocationMarker /> {event.venueName} - {event.venueCity}</span>
+          <span><HiLocationMarker /> {[event.venueName, event.venueCity].filter(Boolean).join(' - ') || 'Đang cập nhật địa điểm'}</span>
         </div>
         <div className="event-card-footer">
           <span style={{ color: 'var(--primary-light)', fontWeight: 700 }}>Xem chi tiết →</span>
@@ -79,6 +78,6 @@ export default function EventCard({ event }) {
           )}
         </div>
       </div>
-    </div>
+    </Link>
   );
 }

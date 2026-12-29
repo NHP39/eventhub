@@ -73,6 +73,7 @@ export default function PaymentResultPage() {
           scheduleRetry();
         } else {
           setStatus('failed');
+          setBookingId(data.bookingId || null);
           setMessage(data.message || 'Giao dịch không thành công hoặc đã bị hủy.');
         }
       } catch (error) {
@@ -220,7 +221,7 @@ export default function PaymentResultPage() {
               {/* Buttons */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <Link
-                  to={bookingId ? `/bookings/${bookingId}` : '/my-bookings'}
+                  to={bookingId ? `/bookings/${bookingId}` : '/bookings'}
                   className="btn btn-primary"
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '14px', fontSize: '1.05rem' }}
                 >
@@ -280,9 +281,9 @@ export default function PaymentResultPage() {
                 textAlign: 'left',
               }}>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.7, margin: 0, textAlign: 'center' }}>
-                  Giao dịch không thể hoàn tất. Vui lòng kiểm tra lại số dư thẻ, hạn mức giao dịch hoặc thử lại bằng phương thức thanh toán khác.<br /><br />
+                  Hãy kiểm tra trạng thái đơn và lịch sử giao dịch ZaloPay trước khi thanh toán lại.<br /><br />
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                    💡 Đơn đặt vé của bạn chưa bị trừ tiền.
+                    Nếu đã bị trừ tiền, hãy giữ biên nhận để đối soát.
                   </span>
                 </p>
               </div>
@@ -290,7 +291,7 @@ export default function PaymentResultPage() {
               {/* Buttons */}
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button
-                  onClick={() => navigate(-1)}
+                  onClick={() => bookingId ? navigate(`/bookings/${bookingId}`) : window.location.reload()}
                   className="btn"
                   style={{
                     flex: 1, padding: '14px', fontSize: '1rem',
@@ -298,14 +299,14 @@ export default function PaymentResultPage() {
                     color: 'var(--text-secondary)', cursor: 'pointer',
                   }}
                 >
-                  ← Thử lại
+                  {bookingId ? 'Xem đơn' : 'Kiểm tra lại'}
                 </button>
                 <Link
-                  to="/my-bookings"
+                  to="/bookings"
                   className="btn btn-primary"
                   style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '14px', fontSize: '1rem' }}
                 >
-                  Đơn mua
+                  Vé của tôi
                 </Link>
               </div>
             </div>

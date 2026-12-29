@@ -1,20 +1,20 @@
 import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect } from 'react';
-import api from '../../services/api';
+import api, { getAllPages } from '../../services/api';
 import toast from 'react-hot-toast';
-import { formatCurrency } from '../../utils/helpers';
+import { formatCurrency, formatDateTime } from '../../utils/helpers';
 
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(null);
 
-  const loadPayments = () => {
+  const loadPayments = (signal) => {
     setLoading(true);
-    api.get('/payment/all')
-      .then(res => setPayments(res.data.content || []))
-      .catch(() => toast.error('Lỗi tải danh sách thanh toán'))
-      .finally(() => setLoading(false));
+    getAllPages(params => api.get('/payment/all', { params, signal }), {}, signal)
+      .then(setPayments)
+      .catch(() => { if (!signal?.aborted) toast.error('Lỗi tải danh sách thanh toán'); })
+      .finally(() => { if (!signal?.aborted) setLoading(false); });
   };
 
   const confirmRefund = async payment => {
@@ -35,7 +35,11 @@ export default function AdminPaymentsPage() {
     } finally { setConfirming(null); }
   };
 
-  useEffect(() => { loadPayments(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPayments(controller.signal);
+    return () => controller.abort();
+  }, []);
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -81,7 +85,7 @@ export default function AdminPaymentsPage() {
                       </span>
                     </td>
                     <td style={{ color: 'var(--primary-light)', fontWeight: 600 }}>{formatCurrency(p.amount)}</td>
-                    <td>{p.paymentDate ? new Date(p.paymentDate).toLocaleString('vi-VN') : 'N/A'}</td>
+                    <td>{formatDateTime(p.paymentDate)}</td>
                     <td>
                       {p.status === 'REFUND_PENDING' ? <span className="badge">Chờ hoàn tiền</span> : getStatusBadge(p.status)}
                       {p.status === 'REFUND_PENDING' && <button type="button" className="btn btn-sm btn-outline" onClick={() => confirmRefund(p)} disabled={confirming !== null}>Xác nhận hoàn tiền</button>}

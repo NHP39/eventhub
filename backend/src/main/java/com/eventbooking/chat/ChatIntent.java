@@ -28,6 +28,27 @@ final class ChatIntent {
     }
 
     private static final Pattern DATE=Pattern.compile("\\b(\\d{1,2})[/-](\\d{1,2})[/-](20\\d\\d)\\b");
+    private static final Pattern SHORT_DATE=Pattern.compile("\\b(\\d{1,2})[/-](\\d{1,2})\\b(?![/-]\\d)");
+    private static final Pattern CANDLE=Pattern.compile("\\b(lam nen|nen thom|candle making)\\b");
+    private static final Pattern POTTERY=Pattern.compile("\\b(lam gom|nan gom|xoay gom|pottery)\\b");
+
+    static String activity(String text) {
+        if (CANDLE.matcher(text).find()) return "candle";
+        if (POTTERY.matcher(text).find()) return "pottery";
+        return "";
+    }
+
+    static boolean matchesActivity(String activity, String title) {
+        return switch (activity) {
+            case "candle" -> CANDLE.matcher(title).find();
+            case "pottery" -> POTTERY.matcher(title).find();
+            default -> true;
+        };
+    }
+
+    static boolean priceQuestion(String text) {
+        return text.matches(".*(tong tien|tong (cong|chi phi)|het bao nhieu|bao nhieu (tien|cho|ca phi)|bao nhieu.*(?:mot|1) ve|gia (ve|bao nhieu)|ca phi|gom phi|phi dich vu).*");
+    }
     private static final Pattern REF=Pattern.compile(
             "\\b(?:(?:cai|muc|su kien|lua chon|goi y|show|suat|so) (?:thu |so )?|thu |(?:va|voi|hon|so voi) (?:so )?)(dau tien|dau|nhat|hai|ba|[1-9])\\b(?! (?:nguoi|ve|ban|dua|khach))");
     static List<Integer> refs(String t){
@@ -59,15 +80,20 @@ final class ChatIntent {
         return t.matches(".*(ngoai gia|khong (so sanh|xet|tinh) gia|khac nhau|khac gi|chi ranh|khac ngay|khac gio|lich dien).*");
     }
 
-    static void parseLocal(ObjectNode p,String t){
+    static void parseLocal(ObjectNode p,String t,LocalDate today){
         if(t.matches(".*\\bhue\\b.*")) p.put("city","Huế");
         if(t.contains("le hoi")) p.put("category","FESTIVAL");
         if(t.contains("hoi nghi")||t.contains("trien lam")) p.put("category","CONFERENCE");
         if(t.contains("kich noi")) p.put("category","THEATER");
         var match=DATE.matcher(t);
-        if(match.find()){
+        boolean fullDate=match.find();
+        if(!fullDate && p.hasNonNull("activity")) match=SHORT_DATE.matcher(t);
+        if(fullDate || p.hasNonNull("activity") && match.find()){
             try{
-                var date=LocalDate.of(Integer.parseInt(match.group(3)),Integer.parseInt(match.group(2)),Integer.parseInt(match.group(1)));
+                int day=Integer.parseInt(match.group(1));
+                int month=Integer.parseInt(match.group(2));
+                var date=fullDate?LocalDate.of(Integer.parseInt(match.group(3)),month,day):MonthDay.of(month,day).atYear(today.getYear());
+                if(!fullDate && date.isBefore(today)) date=LocalDate.of(today.getYear()+1,month,day);
                 p.put("from",date.toString()).put("to",date.toString()).put("fixedDate",true);
             } catch(DateTimeException invalid){p.put("action","invalidDate");}
         }
@@ -79,7 +105,8 @@ final class ChatIntent {
         return t.matches(".*(gio khac|doi gio|khung gio khac|gio nao cung duoc).*");
     }
     static void schedule(ObjectNode p,String t,LocalDate today){
-        if(t.matches(".*\\b(chu nhat|cn)\\b.*") && !DATE.matcher(t).find()){
+        if(t.matches(".*\\b(chu nhat|cn)\\b.*") && !DATE.matcher(t).find()
+                && !(p.hasNonNull("activity") && SHORT_DATE.matcher(t).find())){
             var sun=today.plusDays(7-today.getDayOfWeek().getValue()+(t.contains("tuan sau")?7:0));
             p.put("from",sun.toString()).put("to",sun.toString()).put("fixedDate",true);
         }

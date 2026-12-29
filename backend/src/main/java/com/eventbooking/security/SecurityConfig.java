@@ -54,7 +54,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/dashboard/**").hasAnyRole("ADMIN", "MANAGER")
 
                 // Admin-only: user management, organizer request management
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**", "/api/configs", "/api/configs/**",
+                        "/api/payment/all", "/api/payment/*/confirm-refund",
+                        "/api/event-cancellations/*/review").hasRole("ADMIN")
 
                 // Events: ADMIN + MANAGER can create/update (service layer enforces ownership)
                 .requestMatchers(HttpMethod.POST, "/api/events/**").hasAnyRole("ADMIN", "MANAGER")

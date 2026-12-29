@@ -78,6 +78,7 @@ Muốn đổi cấu hình, cập nhật `backend/.env` rồi khởi động lạ
 
 1. Import repo và đặt **Root Directory** là `frontend`, framework **Vite**, Node.js **24.x**. Cấu hình trong repo dùng thư mục đầu ra `dist`.
 2. Đặt `EVENTHUB_BACKEND_ORIGIN=https://<azure-app>.azurewebsites.net` cho môi trường cần deploy. Giữ `VITE_API_BASE_URL` trống hoặc đặt `/api`. Vercel chuyển tiếp `/api/*` sang Azure và phục vụ `index.html` cho các route của React.
+   Có thể đặt `VITE_SUPPORT_EMAIL` và `VITE_SUPPORT_PHONE` để hiển thị email và số điện thoại công khai ở chân trang.
 3. Khi có URL Vercel chính thức, đối chiếu lại `ZALOPAY_REDIRECT_URL` trên Azure. Mở `/api/events?size=1` trên domain Vercel để kiểm tra proxy rồi tải lại trực tiếp `/login`. Kiểm tra tiếp đăng nhập, lịch sử đơn, OTP, tải ảnh, chatbot, thanh toán Sandbox và check-in bằng camera qua HTTPS.
 
 Tài liệu nền tảng [Azure App Service cho Java](https://learn.microsoft.com/en-us/azure/app-service/configure-language-java-deploy-run) và [Vercel external rewrites](https://vercel.com/docs/routing/rewrites#rewrites-to-external-origins).

@@ -91,7 +91,7 @@ final class ChatAnswers {
                     default -> ", dư "+money(difference);
                 };
             }
-            lines.add("• Số "+(i+1)+" ("+card.start().format(DATE)+"): "+money(q.total())+delta+".");
+            lines.add("• Số "+(i+1)+" — "+card.title()+" ("+card.start().format(DATE)+"): "+money(q.total())+delta+".");
         }
         return String.join("\n",lines);
     }
@@ -101,6 +101,16 @@ final class ChatAnswers {
         if(text.matches(".*(giam gia|uu dai|khuyen mai|voucher|ma giam|chiet khau).*")) return "chính sách ưu đãi";
         if(text.matches(".*(gui xe|do xe|dau xe|bai xe).*")) return "chỗ đỗ xe";
         return "";
+    }
+
+    private static String quoteBreakdown(ChatCatalog.Card card, ChatCatalog.Quote quote, JsonNode p) {
+        if(quote.price().signum()==0)
+            return "“"+card.title()+"”, hạng "+quote.name()+": "+quote.quantity()+" vé miễn phí, phí dịch vụ "
+                    +money(BigDecimal.ZERO)+". Tổng cộng "+money(quote.total())+".";
+        var unitFee=quote.fees().divide(BigDecimal.valueOf(quote.quantity()));
+        return "“"+card.title()+"”, hạng "+quote.name()+": "+quote.quantity()+" × "+money(quote.price())
+                +" tiền vé + "+quote.quantity()+" × "+money(unitFee)+" phí dịch vụ = "
+                +money(quote.total())+" cho "+quote.quantity()+" vé."+budget(quote,p);
     }
 
     static String respond(List<ChatCatalog.Card> cards,JsonNode p,String message,String alternative){
@@ -132,6 +142,11 @@ final class ChatAnswers {
                     (otherCities?" Bạn có muốn tìm đúng yêu cầu ở thành phố khác không?":"");
         }
         if(action.equals("compare")) return compare(cards,p,text);
+        if(action.equals("search") && ChatIntent.priceQuestion(text)){
+            return cards.stream().filter(card->lowest(card)!=null)
+                    .map(card->quoteBreakdown(card,lowest(card),p))
+                    .collect(java.util.stream.Collectors.joining("\n"));
+        }
         if(action.equals("detail") && cards.size()>1)
             return "Mình tìm thấy "+cards.size()+" suất. Bạn muốn xem chi tiết suất nào? Chọn theo số thứ tự hoặc ngày diễn ra nhé.";
         if(action.equals("search") && (p.hasNonNull("budget") || p.path("cheapest").asBoolean())){
@@ -157,13 +172,10 @@ final class ChatAnswers {
             if(info.contains("minh hoa")) return "Lịch hiển thị chỉ để minh họa. Mình chưa thể xác nhận quyền vào cổng, bạn nên hỏi ban tổ chức trước khi mua.";
             return "Mình chưa có xác nhận rằng vé này dùng được tại cổng. Bạn nên kiểm tra với ban tổ chức trước khi mua.";
         }
-        if(ChatIntent.fee(text)){
+        if(ChatIntent.fee(text) || ChatIntent.priceQuestion(text) && policy(text).isEmpty()){
             var q=lowest(card);
-            if(q==null) return "Mình chưa có báo giá cho số lượng bạn chọn. Phí dịch vụ được tính trên từng vé.";
-            var each=q.fees().divide(BigDecimal.valueOf(q.quantity()));
-            return (q.price().signum()==0?"Giá vé là 0đ. ":"Giá niêm yết là "+money(q.price())+"/vé. ")+
-                   "Phí dịch vụ là "+money(each)+"/vé. Với "+q.quantity()+" vé, "+
-                   (q.price().signum()==0?"bạn chỉ trả phí dịch vụ, tổng cộng ":"tổng tiền gồm cả phí là ")+money(q.total())+".";
+            if(q!=null) return quoteBreakdown(card,q,p);
+            if(ChatIntent.fee(text)) return "Mình chưa có báo giá cho số lượng bạn chọn. Vé trả phí có phí dịch vụ trên mỗi vé.";
         }
         String topic=policy(text);
         if(!topic.isEmpty()){

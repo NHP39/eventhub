@@ -38,7 +38,7 @@ export default function RegisterOrganizerPage() {
       setExistingRequest(statusRes.data);
     }).catch(() => {})
       .finally(() => setCheckingStatus(false));
-  }, [user, isManager, isAdmin]);
+  }, [navigate, user, isManager, isAdmin]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

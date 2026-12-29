@@ -3,7 +3,7 @@ package com.eventbooking.mapper;
 import com.eventbooking.dto.response.EventDetailResponse;
 import com.eventbooking.dto.response.EventResponse;
 import com.eventbooking.entity.Event;
-import com.eventbooking.entity.enums.TicketStatus;
+import com.eventbooking.entity.enums.EventStatus;
 import com.eventbooking.service.EventRules;
 import org.springframework.stereotype.Component;
 
@@ -25,11 +25,17 @@ public class EventMapper {
 
     /** Lightweight response for list views */
     public EventResponse toResponse(Event event) {
-        boolean saleWindow = EventRules.isOnSale(event, EventRules.now());
+        var now = EventRules.now();
+        boolean saleWindow = EventRules.isOnSale(event, now);
         Double minPrice = saleWindow ? event.getTicketCategories().stream()
-                .filter(ticket -> ticket.getStatus() == TicketStatus.AVAILABLE && ticket.getRemainingQuantity() > 0
-                        && Boolean.TRUE.equals(ticket.getZone().getIsActive()))
+                .filter(EventRules::isAvailableTicket)
                 .map(ticket -> ticket.getPrice().doubleValue()).min(Double::compareTo).orElse(null) : null;
+        boolean readyForApproval = event.getStatus() == EventStatus.PENDING_REVIEW
+                && Boolean.TRUE.equals(event.getVenue().getIsActive())
+                && event.getEndTime().isAfter(event.getStartTime())
+                && EventRules.hasValidSaleWindow(event.getSaleStartTime(), event.getSaleEndTime(), event.getStartTime())
+                && event.getSaleEndTime().isAfter(now)
+                && event.getTicketCategories().stream().anyMatch(EventRules::isAvailableTicket);
 
         return EventResponse.builder()
                 .id(event.getId())
@@ -43,6 +49,7 @@ public class EventMapper {
                 .saleStartTime(event.getSaleStartTime())
                 .saleEndTime(event.getSaleEndTime())
                 .status(event.getStatus())
+                .readyForApproval(readyForApproval)
                 .isFeatured(event.getIsFeatured())
                 .isSoldOut(saleWindow && minPrice == null)
                 .onSale(saleWindow && minPrice != null)

@@ -52,6 +52,13 @@ public class TicketCategoryServiceImpl implements TicketCategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<TicketCategoryResponse> getByEventId(Long eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event", "id", eventId));
+        if ((event.getStatus() == EventStatus.DRAFT || event.getStatus() == EventStatus.PENDING_REVIEW)
+                && !securityUtils.isCurrentUserAdmin()
+                && (event.getManager() == null || !event.getManager().getId().equals(securityUtils.getCurrentUserId()))) {
+            throw new ResourceNotFoundException("Event", "id", eventId);
+        }
         return ticketCategoryRepository.findByEventId(eventId).stream()
                 .map(ticketCategoryMapper::toResponse)
                 .collect(Collectors.toList());

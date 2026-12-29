@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { bookingApi, paymentApi } from '../services/api';
-import { formatCurrency, formatDateTime, formatDate, STATUS_LABELS, STATUS_COLORS } from '../utils/helpers';
+import {
+  formatCurrency, formatDateTime, formatDate, formatPaymentDeadline, parseVietnamTime, STATUS_LABELS, STATUS_COLORS,
+} from '../utils/helpers';
 import { loadTicketQrImages } from '../utils/ticketActions';
 import toast from 'react-hot-toast';
 
@@ -10,16 +12,67 @@ export default function BookingDetailPage() {
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [clock, setClock] = useState(Date.now);
   const [qrResult, setQrResult] = useState(null);
+  const pending = booking?.status === 'PENDING' && String(booking.id) === id;
+  const deadline = pending ? parseVietnamTime(booking.expiresAt) : NaN;
+  const hasDeadline = Number.isFinite(deadline);
+  const secondsLeft = hasDeadline ? Math.max(0, Math.ceil((deadline - clock) / 1000)) : null;
+  const deadlineReached = secondsLeft === 0;
   const currentQr = qrResult?.booking === booking ? qrResult : null;
   const qrImages = currentQr?.images || [];
 
   useEffect(() => {
+    let active = true;
     bookingApi.getById(id)
-      .then(res => setBooking(res.data))
-      .catch(err => toast.error(err.response?.data?.message || 'Không thể tải thông tin đơn đặt vé'))
-      .finally(() => setLoading(false));
+      .then(res => {
+        if (active) {
+          setClock(Date.now());
+          setBooking(res.data);
+        }
+      })
+      .catch(err => {
+        if (active) {
+          setBooking(null);
+          toast.error(err.response?.data?.message || 'Không thể tải thông tin đơn đặt vé');
+        }
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
+
+  useEffect(() => {
+    if (!hasDeadline || deadlineReached) return undefined;
+    const tick = () => setClock(Date.now());
+    const interval = window.setInterval(tick, 1000);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', tick);
+    };
+  }, [hasDeadline, deadlineReached]);
+
+  useEffect(() => {
+    if (!pending || !deadlineReached) return undefined;
+    let active = true;
+    let retry;
+    const refreshStatus = async () => {
+      try {
+        const { data } = await bookingApi.getById(id);
+        if (!active) return;
+        setBooking(current => current?.status === 'PENDING' && String(current.id) === id ? data : current);
+        if (data.status !== 'PENDING' || parseVietnamTime(data.expiresAt) > Date.now()) return;
+      } catch (err) {
+        if ([401, 403, 404].includes(err.response?.status)) return;
+      }
+      if (active) retry = window.setTimeout(refreshStatus, 3000);
+    };
+    refreshStatus();
+    return () => {
+      active = false;
+      window.clearTimeout(retry);
+    };
+  }, [id, pending, deadlineReached]);
 
   useEffect(() => {
     if (booking?.status !== 'CONFIRMED' || !booking.qrSecretToken) {
@@ -48,6 +101,10 @@ export default function BookingDetailPage() {
   }, [booking, id]);
 
   const handlePayment = async () => {
+    if (hasDeadline && Date.now() >= deadline) {
+      setClock(Date.now());
+      return;
+    }
     setPaying(true);
     try {
       const res = await paymentApi.createZaloPayOrder(parseInt(id));
@@ -90,7 +147,7 @@ export default function BookingDetailPage() {
     }
   };
 
-  if (loading) return <div className="container section"><div className="spinner" /></div>;
+  if (loading || (booking && String(booking.id) !== id)) return <div className="container section"><div className="spinner" /></div>;
   if (!booking) return <div className="container section"><div className="empty-state"><p>Không tìm thấy</p></div></div>;
 
   return (
@@ -128,6 +185,12 @@ export default function BookingDetailPage() {
             <div style={{ fontWeight: 600, color: 'var(--primary-light)' }}>{formatCurrency(d.subtotal)}</div>
           </div>
         ))}
+        {booking.serviceFee != null && (
+          <div className="booking-summary-row" style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
+            <span>Phí dịch vụ</span>
+            <span>{formatCurrency(booking.serviceFee)}</span>
+          </div>
+        )}
         <div className="booking-summary-row" style={{ paddingTop: 16, fontWeight: 800, fontSize: '1.2rem' }}>
           <span>Tổng cộng</span>
           <span style={{ color: 'var(--accent)' }}>{formatCurrency(booking.totalAmount)}</span>
@@ -165,6 +228,7 @@ export default function BookingDetailPage() {
             <div><span>Email</span><strong>{booking.userEmail}</strong></div>
             <div><span>Ngày tham gia</span><strong>{formatDate(booking.eventDate || booking.bookingDate)}</strong></div>
             <div><span>Số lượng</span><strong>{booking.totalTickets} vé</strong></div>
+            {booking.serviceFee != null && <div><span>Phí dịch vụ</span><strong>{formatCurrency(booking.serviceFee)}</strong></div>}
             <div><span>Tổng tiền</span><strong>{formatCurrency(booking.totalAmount)}</strong></div>
           </div>
           <div className="electronic-ticket-categories">
@@ -191,11 +255,23 @@ export default function BookingDetailPage() {
         </div>
       )}
 
+      {pending && hasDeadline && (
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <p>Hạn thanh toán (giờ Việt Nam) <strong>{formatPaymentDeadline(deadline)}</strong></p>
+          {deadlineReached ? (
+            <p role="status">Đã hết thời gian giữ vé. Đang cập nhật trạng thái đơn...</p>
+          ) : (
+            <p>Thời gian còn lại <strong role="timer">
+              {String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:{String(secondsLeft % 60).padStart(2, '0')}
+            </strong></p>
+          )}
+        </div>
+      )}
       {/* Actions */}
       <div className="inline-actions">
         {booking.status === 'PENDING' && (
           <>
-            <button className="btn btn-primary" onClick={handlePayment} disabled={paying || (booking.expiresAt && Date.now() >= new Date(`${booking.expiresAt}+07:00`).getTime())}>
+            <button className="btn btn-primary" onClick={handlePayment} disabled={paying || deadlineReached}>
               {paying ? 'Đang xử lý...' : '💳 Thanh toán'}
             </button>
             <button className="btn btn-danger" onClick={handleCancel}>Hủy đơn</button>
@@ -206,7 +282,6 @@ export default function BookingDetailPage() {
         )}
         <Link to="/bookings" className="btn btn-outline">← Quay lại</Link>
       </div>
-      {booking.status === 'PENDING' && booking.expiresAt && <p>Hạn thanh toán: {formatDate(booking.expiresAt)}</p>}
     </div>
   );
 }

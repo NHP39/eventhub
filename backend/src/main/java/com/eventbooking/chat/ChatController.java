@@ -34,7 +34,7 @@ public class ChatController {
         Map.entry("book","Đăng nhập → mở sự kiện → Mua vé ngay → chọn ngày nếu cần → mở hạng vé và nhấn + → Đặt vé ngay. Kiểm tra tổng tiền ở trang đơn trước khi thanh toán."),
         Map.entry("invalidDate","Ngày này không hợp lệ. Bạn nhập lại theo dạng ngày/tháng/năm nhé."),
         Map.entry("clarifySearch","Mình chưa xác định được yêu cầu mới. Bạn cho mình biết loại sự kiện, thành phố và ngày muốn đi nhé."),
-        Map.entry("fees","Giá niêm yết là tiền vé. EventHub tính thêm phí dịch vụ cho từng vé, kể cả khi giá vé là 0đ. Bạn mở sự kiện hoặc cho mình biết tên để mình tra tổng tiền nhé."),
+        Map.entry("fees","Giá niêm yết là tiền vé. EventHub tính thêm phí dịch vụ cho mỗi vé trả phí. Vé miễn phí có tổng tiền 0đ. Bạn mở sự kiện hoặc cho mình biết tên để mình tra tổng tiền nhé."),
         Map.entry("charged","Bạn đừng thanh toán lại ngay để tránh trả tiền hai lần. Hãy kiểm tra trạng thái trong Vé của tôi và lịch sử giao dịch ZaloPay. Nếu tiền đã bị trừ mà đơn vẫn chờ thanh toán, hãy giữ biên nhận để liên hệ hỗ trợ. Đừng gửi mã giao dịch vào chat."),
         Map.entry("pay","Mở Vé của tôi → chọn đơn chờ thanh toán → Thanh toán để đến ZaloPay. Nếu đã bị trừ tiền, kiểm tra lại trạng thái đơn trước khi thử lại."),
         Map.entry("cancel","Vào Vé của tôi → chọn đơn chờ thanh toán → Hủy đơn. Với sự kiện bị hủy, hãy kiểm tra email thông báo. Mình chưa thể xác nhận lúc tiền về tài khoản."),
@@ -76,8 +76,8 @@ public class ChatController {
         if(t.matches(".*(di mot minh|di 1 minh|chi minh minh).*")) p.put("quantity",1);
         else if(!p.has("quantity") && t.matches(".*(minh (voi|va|cung) (nguoi yeu|ban gai|ban trai)|hai vo chong|ca hai dua).*")) p.put("quantity",2);
         if(t.matches(".*(hai|2) vo chong (va |voi |cung )?(mot|1) (be|con).*")) p.put("quantity",3);
-        if(t.contains("lam gom")) p.put("keyword","lam gom");
-        if(t.contains("nen thom")) p.put("keyword","nen thom");
+        String activity=ChatIntent.activity(t);
+        if(!activity.isEmpty()) p.put("activity",activity).put("category","WORKSHOP");
         ChatIntent.parseBudget(p,s);
         if(t.contains("cuoi tuan")){
             LocalDate sun=today.plusDays(7-today.getDayOfWeek().getValue());
@@ -86,7 +86,7 @@ public class ChatController {
             var day=today.plusDays(t.contains("ngay mai")?1:0).toString();
             p.put("from",day).put("to",day);
         }
-        ChatIntent.parseLocal(p,t);
+        ChatIntent.parseLocal(p,t,today);
         ChatIntent.schedule(p,t,today);
         return p;
     }
@@ -186,6 +186,22 @@ public class ChatController {
                         alternative="xem các hạng vé khác của sự kiện";
                     }
                 }
+            } else if(action.equals("compare") && plan.hasNonNull("compareActivity")){
+                var original=memory.filters().deepCopy().put("action","search").put("cheapest",true).put("resultCount",1);
+                original.set("quantity",p.get("quantity"));
+                original.remove(List.of("budget","strict","perTicket","tier"));
+                var other=p.deepCopy().put("action","search").put("cheapest",true).put("resultCount",1)
+                        .put("activity",plan.path("compareActivity").asText()).put("category","WORKSHOP");
+                other.remove(List.of("budget","strict","perTicket","tier","keyword"));
+                for(String field:List.of("from","to","hour","startMinute"))
+                    if(!plan.hasNonNull(field)) other.remove(field);
+                Long focused=memory.focus()==null?null:memory.focus().id();
+                List<ChatCatalog.Card> base=focused==null?catalog.find(original,null,now):
+                        catalog.find(original.put("action","detail"),focused,now);
+                List<ChatCatalog.Card> target=catalog.find(other,null,now);
+                if(base.isEmpty() || target.isEmpty())
+                    return new Reply("Mình chưa tìm được vé cho cả hai hoạt động để so sánh"+place(p)+".",mode,sid,List.of());
+                cards=List.of(base.getFirst(),target.getFirst());
             } else if(action.equals("compare")){
                 if(memory.shown().size()<2)
                     return new Reply("Bạn muốn so sánh hai sự kiện nào? Hãy cho mình biết tên hoặc tìm một nhóm sự kiện trước nhé.",mode,sid,List.of());

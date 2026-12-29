@@ -1,3 +1,4 @@
+import ChartFrame from './ChartFrame';
 import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -6,13 +7,17 @@ import { formatCurrency } from '../../utils/helpers';
 import { downloadAttendeeCsv } from '../../utils/csv';
 import toast from 'react-hot-toast';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Cell
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Cell
 } from 'recharts';
 
 const COLORS = ['#e74c3c', '#f39c12', '#2ecc71', '#3498db', '#9b59b6', '#1abc9c', '#e67e22', '#e84393'];
 
 export default function ManagerEventStatsPage() {
   const { eventId } = useParams();
+  return <EventStats key={eventId} eventId={eventId} />;
+}
+
+function EventStats({ eventId }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -175,7 +180,7 @@ export default function ManagerEventStatsPage() {
             <h3 style={{ margin: '0 0 16px', fontWeight: 700, fontSize: '1rem' }}>📊 Biểu đồ bán vé theo hạng</h3>
             {chartData.length > 0 ? (
               <div style={{ width: '100%', height: 300 }}>
-                <ResponsiveContainer>
+                <ChartFrame height={300}>
                   <BarChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                     <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} />
@@ -188,7 +193,7 @@ export default function ManagerEventStatsPage() {
                     </Bar>
                     <Bar dataKey="remaining" name="Còn lại" fill="#636e72" radius={[4, 4, 0, 0]} opacity={0.4} />
                   </BarChart>
-                </ResponsiveContainer>
+                </ChartFrame>
               </div>
             ) : (
               <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>

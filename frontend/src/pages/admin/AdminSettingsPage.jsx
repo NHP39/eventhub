@@ -31,8 +31,8 @@ export default function AdminSettingsPage() {
       await api.put(`/configs/${key}`, { value: editValues[key] });
       toast.success('Đã lưu cấu hình thành công!');
       loadData();
-    } catch (err) {
-      toast.error('Có lỗi xảy ra khi lưu!');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Có lỗi xảy ra khi lưu!');
     } finally {
       setSaving(false);
     }

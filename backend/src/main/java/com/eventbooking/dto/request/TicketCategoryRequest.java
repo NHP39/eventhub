@@ -17,6 +17,7 @@ public class TicketCategoryRequest {
     private Long zoneId;
 
     @NotBlank(message = "Tên hạng vé không được để trống")
+    @jakarta.validation.constraints.Size(max = 100, message = "Tên hạng vé tối đa 100 ký tự")
     private String name;
 
     private String description;

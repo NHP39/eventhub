@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom';
 
+const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL?.trim();
+const supportPhone = import.meta.env.VITE_SUPPORT_PHONE?.trim();
+
 export default function Footer() {
   return (
     <footer className="footer">
@@ -18,15 +21,17 @@ export default function Footer() {
           </div>
           <div className="footer-col">
             <h4>Hỗ trợ</h4>
-            <a href="#">Trung tâm trợ giúp</a>
-            <a href="#">Chính sách bảo mật</a>
-            <a href="#">Điều khoản sử dụng</a>
+            <Link to="/help">Trung tâm trợ giúp</Link>
+            <Link to="/privacy">Chính sách bảo mật</Link>
+            <Link to="/terms">Điều khoản sử dụng</Link>
           </div>
-          <div className="footer-col">
-            <h4>Liên hệ</h4>
-            <a href="#">support@eventhub.vn</a>
-            <a href="#">1900-xxxx</a>
-          </div>
+          {(supportEmail || supportPhone) && (
+            <div className="footer-col">
+              <h4>Liên hệ</h4>
+              {supportEmail && <a href={`mailto:${supportEmail}`}>{supportEmail}</a>}
+              {supportPhone && <a href={`tel:${supportPhone.replace(/[^\d+]/g, '')}`}>{supportPhone}</a>}
+            </div>
+          )}
         </div>
         <div className="footer-bottom">
           © 2026 EventHub. All rights reserved.

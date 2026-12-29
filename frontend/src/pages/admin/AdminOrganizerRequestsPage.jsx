@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useReducer } from 'react';
 import { organizerApi } from '../../services/api';
 import { formatDateTime } from '../../utils/helpers';
 import toast from 'react-hot-toast';
@@ -11,27 +11,41 @@ const STATUS_MAP = {
 
 export default function AdminOrganizerRequestsPage() {
   const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
-  const loadData = () => {
-    setLoading(true);
-    organizerApi.getRequests({ page, size: 20, status: filter || undefined })
-      .then(res => { setRequests(res.data.content || []); setTotalPages(res.data.totalPages || 0); })
-      .catch(() => toast.error('Lỗi tải dữ liệu'))
-      .finally(() => setLoading(false));
-  };
+  const [revision, refresh] = useReducer(value => value + 1, 0);
+  const queryKey = JSON.stringify([page, filter, revision]);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [error, setError] = useState('');
+  const loading = loadedKey !== queryKey;
 
-  useEffect(() => { loadData(); }, [page, filter]);
+  useEffect(() => {
+    let active = true;
+    organizerApi.getRequests({ page, size: 20, status: filter || undefined })
+      .then(({ data }) => {
+        if (!active) return;
+        const rows = Array.isArray(data) ? data : data?.content;
+        if (!Array.isArray(rows)) throw new Error('Dữ liệu danh sách không hợp lệ');
+        setError('');
+        setRequests(rows);
+        setTotalPages(data.totalPages || 0);
+      })
+      .catch(err => {
+        if (active) setError(err.response?.data?.message || 'Không tải được dữ liệu. Vui lòng thử lại.');
+      })
+      .finally(() => { if (active) setLoadedKey(queryKey); });
+    return () => { active = false; };
+  }, [page, filter, queryKey]);
+
 
   const handleApprove = async (id, name) => {
     if (!window.confirm(`Duyệt yêu cầu của "${name}"? Người dùng sẽ được nâng cấp thành Ban tổ chức.`)) return;
     try {
       const res = await organizerApi.approve(id);
       toast.success(res.data.message);
-      loadData();
+      refresh();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Thao tác thất bại');
     }
@@ -43,7 +57,7 @@ export default function AdminOrganizerRequestsPage() {
     try {
       const res = await organizerApi.reject(id, note);
       toast.success(res.data.message);
-      loadData();
+      refresh();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Thao tác thất bại');
     }
@@ -70,7 +84,7 @@ export default function AdminOrganizerRequestsPage() {
         </div>
       </div>
 
-      {loading ? <div className="spinner" /> : (
+      {!loading && error ? <p role="alert">{error}</p> : loading ? <div className="spinner" /> : (
         <>
           {requests.length === 0 ? (
             <div className="card" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>

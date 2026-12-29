@@ -95,12 +95,15 @@ record ChatCatalog(JdbcClient db, SystemConfigService config) {
         List<Card> cards = new ArrayList<>();
         String city = cityName(p.path("city").asText(""));
         String keyword = ChatController.fold(p.path("keyword").asText(""));
+        String activity = p.path("activity").asText("");
         for (var row:rows) {
             long eventId = ((Number)row.get("id")).longValue();
             String title = (String)row.get("title");
             String venue = row.get("name")+", "+Objects.toString(row.get("address"),"")+" "+Objects.toString(row.get("city"),"");
             String location = cityName(Objects.toString(row.get("city"),""));
-            if (id==null && (!ChatController.fold(title).contains(keyword) || !location.contains(city))) continue;
+            String normalizedTitle = ChatController.fold(title);
+            if (id==null && (!normalizedTitle.contains(keyword) || !location.contains(city)
+                    || !ChatIntent.matchesActivity(activity, normalizedTitle))) continue;
             LocalDateTime start = ((java.sql.Timestamp)row.get("start_time")).toLocalDateTime();
             LocalDateTime end = ((java.sql.Timestamp)row.get("end_time")).toLocalDateTime();
             if(!detail && p.has("startMinute") && start.getHour()*60+start.getMinute()<p.path("startMinute").asInt()) continue;

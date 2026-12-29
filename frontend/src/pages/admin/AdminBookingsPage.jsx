@@ -5,19 +5,33 @@ import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency, formatDateTime, STATUS_LABELS, STATUS_COLORS } from '../../utils/helpers';
 
 export default function AdminBookingsPage() {
-  const { isAdmin, isManager } = useAuth();
+  const { isManager } = useAuth();
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [error, setError] = useState('');
+  const loading = loadedKey !== page;
+
   useEffect(() => {
-    setLoading(true);
+    let active = true;
     bookingApi.getAll({ page, size: 20 })
-      .then(res => { setBookings(res.data.content); setTotalPages(res.data.totalPages); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .then(({ data }) => {
+        if (!active) return;
+        const rows = Array.isArray(data) ? data : data?.content;
+        if (!Array.isArray(rows)) throw new Error('Dữ liệu danh sách không hợp lệ');
+        setError('');
+        setBookings(rows);
+        setTotalPages(data.totalPages || 0);
+      })
+      .catch(err => {
+        if (active) setError(err.response?.data?.message || 'Không tải được dữ liệu. Vui lòng thử lại.');
+      })
+      .finally(() => { if (active) setLoadedKey(page); });
+    return () => { active = false; };
   }, [page]);
+
 
   return (
     <>
@@ -26,7 +40,7 @@ export default function AdminBookingsPage() {
         {isManager && <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.9rem' }}>Chỉ hiển thị đơn đặt vé thuộc sự kiện bạn quản lý</p>}
       </div>
 
-      {loading ? <div className="spinner" /> : (
+      {!loading && error ? <p role="alert">{error}</p> : loading ? <div className="spinner" /> : (
         <>
           <ScrollableTable label="Đơn đặt vé">
             <table className="data-table">

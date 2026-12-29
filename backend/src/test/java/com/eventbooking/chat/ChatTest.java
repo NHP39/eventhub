@@ -231,15 +231,62 @@ class ChatTest {
         assertEquals("clarifySearch",memory.fallback("Mình đổi ý, muốn đi Đà Lạt",true,now.toLocalDate()).path("action").asText());
     }
     @Test void distinguishFreeTicketAndBudget(){
-        var c=sample(1,0,0);
+        db.sql("update ticket_categories set price=0 where id=1").update();
+        var c=catalog.find(ChatController.local("Giá vé",true,now.toLocalDate()),1L,now).getFirst();
+        c=new ChatCatalog.Card(c.id(),c.title(),c.venue(),c.start(),c.end(),c.status(),
+                "Lịch chỉ để demo, vé không có giá trị tham dự.",c.city(),c.image(),c.quotes());
         var m=Conversation.empty().next("Huế",new ObjectMapper().createObjectNode().put("budget",200000),java.util.List.of(c),null);
         String q="Vé 0 đồng thì sao mình vẫn phải trả tiền?";
         var p=m.resolve(m.direct(q,null,now.toLocalDate()),q,now.toLocalDate());
         assertEquals(200000,p.path("budget").asInt());
-        assertTrue(ChatAnswers.respond(java.util.List.of(c),p,q,"").contains("10.000"));
+        assertTrue(ChatAnswers.respond(java.util.List.of(c),p,q,"").contains("vé miễn phí"));
         assertTrue(ChatAnswers.respond(java.util.List.of(c),p,"Lịch này có thật không, có check-in được không?","").contains("Không thể"));
         String address=ChatAnswers.respond(java.util.List.of(c),p,"Bớt 1 bạn, đến đâu, mấy giờ kết thúc?","");
-        assertTrue(address.contains("Hall") && address.contains("11:00"));
+        assertTrue(address.contains("Hall") && address.contains("22:00"));
+    }
+
+    @Test void namedWorkshopsKeepTheirActivityAndOnlyCompareOnRequest(){
+        LocalDate candleDay=LocalDate.now(com.eventbooking.service.EventRules.VIETNAM).plusDays(4);
+        addWorkshop(101,"Workshop làm nến tại The Chill Aroma",candleDay,250000);
+        addWorkshop(102,"Trải nghiệm làm gốm tại Bát Tràng",candleDay.plusDays(4),150000);
+        addWorkshop(103,"Workshop vẽ tranh",candleDay,100000);
+        var planner=mock(GeminiPlanner.class);
+        var controller=new ChatController(catalog,planner,new SecurityUtils());
+        var http=new MockHttpServletRequest();
+        var first=controller.chat(new ChatController.Request("Có workshop làm nến nào không?",null,null),http);
+        assertEquals(java.util.List.of(101L),first.cards().stream().map(ChatCatalog.Card::id).toList());
+        assertFalse(first.answer().contains("làm gốm"));
+        var group=controller.chat(new ChatController.Request("2 người hết bao nhiêu cả phí?",first.conversationId(),null),http);
+        assertEquals(java.util.List.of(101L),group.cards().stream().map(ChatCatalog.Card::id).toList());
+        assertTrue(group.answer().contains("520.000"));
+        assertFalse(group.answer().contains("tiết kiệm"));
+        var compared=controller.chat(new ChatController.Request("So với làm gốm thì sao?",first.conversationId(),null),http);
+        assertEquals(java.util.List.of(101L,102L),compared.cards().stream().map(ChatCatalog.Card::id).toList());
+        assertTrue(compared.answer().contains("200.000") && compared.answer().contains("320.000"));
+
+        String date=candleDay.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"));
+        String question="Tôi muốn làm nến thơm tại Hà Nội ngày "+date+", tổng tiền 2 vé là bao nhiêu?";
+        var quote=controller.chat(new ChatController.Request(question,null,null),http);
+        assertEquals(candleDay,quote.cards().getFirst().start().toLocalDate());
+        assertEquals(520000,quote.cards().getFirst().quotes().getFirst().total().intValueExact());
+        assertTrue(quote.answer().contains("2 × 250.000") && quote.answer().contains("2 × 10.000")
+                && quote.answer().contains("520.000"));
+        var single=controller.chat(new ChatController.Request("Đổi thành một người thì sao?",quote.conversationId(),null),http);
+        assertTrue(single.answer().contains("260.000"));
+        assertEquals(260000,single.cards().getFirst().quotes().getFirst().total().intValueExact());
+        verifyNoInteractions(planner);
+    }
+
+    private void addWorkshop(long id,String title,LocalDate day,int price){
+        db.sql("update venues set city='Hà Nội' where id=1").update();
+        db.sql("""
+                insert into events(id,venue_id,title,start_time,end_time,sale_end_time,status,category)
+                values(?,1,?,?,?,?,'PUBLISHED','WORKSHOP')
+                """).params(id,title,day.atTime(18,0),day.atTime(20,0),day.atTime(17,0)).update();
+        db.sql("""
+                insert into ticket_categories(id,event_id,name,price,remaining_quantity,max_per_booking,status)
+                values(?,?,'Vé trải nghiệm',?,5,5,'AVAILABLE')
+                """).params(id,id,price).update();
     }
     @Test void fullEventDescriptionAndPaymentHelp(){
         catalog.db().sql("update events set description='Lịch minh họa. Vé không có giá trị tham dự.' where id=1").update();

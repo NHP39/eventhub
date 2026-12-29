@@ -1,6 +1,6 @@
 import ScrollableTable from '../../components/ScrollableTable';
-import { useState, useEffect } from 'react';
-import api from '../../services/api';
+import { useState, useEffect, useReducer } from 'react';
+import api, { getAllPages } from '../../services/api';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '../../utils/helpers';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,21 +8,38 @@ import { useAuth } from '../../contexts/AuthContext';
 export default function AdminCancellationRequestsPage() {
   const { isAdmin, isManager } = useAuth();
   const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
 
-  const loadRequests = () => {
-    setLoading(true);
-    api.get(`/event-cancellations?status=${statusFilter}`)
-      .then(res => setRequests(res.data.content || []))
-      .catch(() => toast.error('Lỗi tải danh sách yêu cầu'))
-      .finally(() => setLoading(false));
-  };
+  const [revision, refresh] = useReducer(value => value + 1, 0);
+  const queryKey = JSON.stringify([statusFilter, revision]);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [error, setError] = useState('');
+  const loading = loadedKey !== queryKey;
 
-  useEffect(() => { loadRequests(); }, [statusFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    getAllPages(
+      (params, signal) => api.get('/event-cancellations', { params, signal }),
+      { status: statusFilter || undefined },
+      controller.signal,
+    )
+      .then(rows => {
+        if (!active) return;
+        setError('');
+        setRequests(rows);
+      })
+      .catch(err => {
+        if (active) setError(err.response?.data?.message || 'Không tải được dữ liệu. Vui lòng thử lại.');
+      })
+      .finally(() => { if (active) setLoadedKey(queryKey); });
+    return () => { active = false; controller.abort(); };
+  }, [statusFilter, queryKey]);
+
 
   const handleReview = async (id, approved) => {
     const note = prompt(approved ? "Nhập ghi chú cho quản lý (nếu có):" : "Vui lòng nhập lý do từ chối:");
+    if (note === null) return;
     if (!approved && (!note || note.trim() === '')) {
       toast.error('Phải nhập lý do khi từ chối!');
       return;
@@ -30,9 +47,9 @@ export default function AdminCancellationRequestsPage() {
     try {
       await api.put(`/event-cancellations/${id}/review`, null, { params: { approved, note: note || '' } });
       toast.success(approved ? 'Đã duyệt yêu cầu' : 'Đã từ chối yêu cầu');
-      loadRequests();
+      refresh();
     } catch (err) {
-      toast.error('Có lỗi xảy ra');
+      toast.error(err.response?.data?.message || 'Có lỗi xảy ra');
     }
   };
 
@@ -43,7 +60,7 @@ export default function AdminCancellationRequestsPage() {
     try {
       await api.post(`/event-cancellations/${id}/execute`);
       toast.success('Đã hủy sự kiện. Các giao dịch cần hoàn sẽ xuất hiện trong Quản lý thanh toán.');
-      loadRequests();
+      refresh();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không hủy được sự kiện');
     }
@@ -74,7 +91,7 @@ export default function AdminCancellationRequestsPage() {
         <button className={`btn ${statusFilter === 'APPROVED' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setStatusFilter('APPROVED')}>Đã duyệt</button>
       </div>
 
-      {loading ? <div className="spinner" /> : (
+      {!loading && error ? <p role="alert">{error}</p> : loading ? <div className="spinner" /> : (
         <div className="card">
           <ScrollableTable label="Yêu cầu hủy">
             <table className="data-table">

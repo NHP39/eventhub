@@ -1,31 +1,45 @@
 import ScrollableTable from '../../components/ScrollableTable';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useReducer } from 'react';
 import { userApi } from '../../services/api';
-import { formatDateTime, ROLE_LABELS, ROLE_COLORS } from '../../utils/helpers';
+import { ROLE_LABELS, ROLE_COLORS } from '../../utils/helpers';
 import toast from 'react-hot-toast';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
-  const loadUsers = () => {
-    setLoading(true);
-    userApi.getAll({ page, size: 20 })
-      .then(res => { setUsers(res.data.content || res.data); setTotalPages(res.data.totalPages || 0); })
-      .catch(() => toast.error('Lỗi tải danh sách người dùng'))
-      .finally(() => setLoading(false));
-  };
+  const [revision, refresh] = useReducer(value => value + 1, 0);
+  const queryKey = JSON.stringify([page, revision]);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [error, setError] = useState('');
+  const loading = loadedKey !== queryKey;
 
-  useEffect(() => { loadUsers(); }, [page]);
+  useEffect(() => {
+    let active = true;
+    userApi.getAll({ page, size: 20 })
+      .then(({ data }) => {
+        if (!active) return;
+        const rows = Array.isArray(data) ? data : data?.content;
+        if (!Array.isArray(rows)) throw new Error('Dữ liệu danh sách không hợp lệ');
+        setError('');
+        setUsers(rows);
+        setTotalPages(data.totalPages || 0);
+      })
+      .catch(err => {
+        if (active) setError(err.response?.data?.message || 'Không tải được dữ liệu. Vui lòng thử lại.');
+      })
+      .finally(() => { if (active) setLoadedKey(queryKey); });
+    return () => { active = false; };
+  }, [page, queryKey]);
+
 
   const handleToggleStatus = async (id, name, active) => {
     if (!window.confirm(`Bạn có chắc muốn thay đổi trạng thái tài khoản "${name}"?`)) return;
     try {
       await userApi.toggleStatus(id, active);
       toast.success('Cập nhật trạng thái thành công');
-      loadUsers();
+      refresh();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Thao tác thất bại');
     }
@@ -36,7 +50,7 @@ export default function AdminUsersPage() {
     try {
       await userApi.changeRole(id, role);
       toast.success(`Đã chuyển vai trò thành ${ROLE_LABELS[role]}`);
-      loadUsers();
+      refresh();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Thao tác thất bại');
     }
@@ -48,7 +62,7 @@ export default function AdminUsersPage() {
         <h1>👥 Quản lý Người dùng</h1>
       </div>
 
-      {loading ? <div className="spinner" /> : (
+      {!loading && error ? <p role="alert">{error}</p> : loading ? <div className="spinner" /> : (
         <>
           <ScrollableTable label="Người dùng">
             <table className="data-table">

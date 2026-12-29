@@ -1,11 +1,13 @@
 import ScrollableTable from '../../components/ScrollableTable';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { eventApi, zoneApi, ticketApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatCurrency } from '../../utils/helpers';
 import toast from 'react-hot-toast';
 
 export default function EventConfigView({ event, onComplete }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isManager } = useAuth();
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('times'); // 'times', 'zones', 'tickets'
 
   // --- Times State ---
@@ -33,6 +35,33 @@ export default function EventConfigView({ event, onComplete }) {
     return (new Date(date - offset)).toISOString().slice(0, 16);
   };
 
+  const loadZones = useCallback(async () => {
+    if (!event?.venueId && !event?.venue?.id) return;
+    setZonesLoading(true);
+    try {
+      const vid = event.venueId || event.venue.id;
+      const res = await zoneApi.getByVenue(vid);
+      setZones(res.data);
+    } catch {
+      toast.error('Lỗi tải danh sách zones');
+    } finally {
+      setZonesLoading(false);
+    }
+  }, [event]);
+
+  const loadTickets = useCallback(async () => {
+    if (!event?.id) return;
+    setTicketsLoading(true);
+    try {
+      const res = await ticketApi.getByEvent(event.id);
+      setTickets(res.data);
+    } catch {
+      toast.error('Lỗi tải danh sách vé');
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, [event]);
+
   useEffect(() => {
     if (event) {
       setTimesData({
@@ -45,36 +74,22 @@ export default function EventConfigView({ event, onComplete }) {
       loadTickets();
       setActiveTab('times');
     }
-  }, [event]);
-
-  const loadZones = async () => {
-    if (!event?.venueId && !event?.venue?.id) return;
-    setZonesLoading(true);
-    try {
-      const vid = event.venueId || event.venue.id;
-      const res = await zoneApi.getByVenue(vid);
-      setZones(res.data);
-    } catch (err) {
-      toast.error('Lỗi tải danh sách zones');
-    } finally {
-      setZonesLoading(false);
-    }
-  };
-
-  const loadTickets = async () => {
-    if (!event?.id) return;
-    setTicketsLoading(true);
-    try {
-      const res = await ticketApi.getByEvent(event.id);
-      setTickets(res.data);
-    } catch (err) {
-      toast.error('Lỗi tải danh sách vé');
-    } finally {
-      setTicketsLoading(false);
-    }
-  };
+  }, [event, loadZones, loadTickets]);
 
   if (!event) return null;
+
+  const handleSubmitForReview = async () => {
+    setReviewSubmitting(true);
+    try {
+      await eventApi.updateStatus(event.id, 'PENDING_REVIEW');
+      toast.success('Đã gửi sự kiện cho quản trị viên duyệt.');
+      onComplete?.();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không thể gửi duyệt sự kiện');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
 
   // --- Handlers: Times ---
   const handleTimesSubmit = async (e) => {
@@ -120,7 +135,7 @@ export default function EventConfigView({ event, onComplete }) {
       await zoneApi.delete(id);
       toast.success('Đã xóa Zone');
       loadZones();
-    } catch (err) {
+    } catch {
       toast.error('Xóa thất bại');
     }
   };
@@ -133,6 +148,10 @@ export default function EventConfigView({ event, onComplete }) {
   // --- Handlers: Tickets ---
   const handleTicketSubmit = async (e) => {
     e.preventDefault();
+    if (!ticketForm.name.trim()) {
+      toast.error('Tên hạng vé không được để trống');
+      return;
+    }
     setTicketSubmitting(true);
     try {
       const payload = { ...ticketForm, eventId: event.id };
@@ -159,7 +178,7 @@ export default function EventConfigView({ event, onComplete }) {
       await ticketApi.delete(id);
       toast.success('Đã xóa hạng vé');
       loadTickets();
-    } catch (err) {
+    } catch {
       toast.error('Xóa thất bại');
     }
   };
@@ -314,13 +333,13 @@ export default function EventConfigView({ event, onComplete }) {
                       </div>
                       <div>
                         <label style={labelStyle}>Tên Hạng vé <span style={{ color: '#e74c3c' }}>*</span></label>
-                        <input type="text" placeholder="VD: GA, VIP, Premium..." value={ticketForm.name} onChange={e => setTicketForm({...ticketForm, name: e.target.value})} required style={inputStyle} />
+                        <input type="text" placeholder="VD: GA, VIP, Premium..." maxLength={100} value={ticketForm.name} onChange={e => setTicketForm({...ticketForm, name: e.target.value})} required style={inputStyle} />
                       </div>
                     </div>
                     <div className="form-columns form-columns-three" style={{ gap: 12 }}>
                       <div>
                         <label style={labelStyle}>Giá vé (VNĐ) <span style={{ color: '#e74c3c' }}>*</span></label>
-                        <input type="number" min="0" placeholder="VD: 500000" value={ticketForm.price} onChange={e => setTicketForm({...ticketForm, price: e.target.value})} required style={inputStyle} />
+                        <input type="number" min="0" placeholder="VD: 500000" max="9999999999" value={ticketForm.price} onChange={e => setTicketForm({...ticketForm, price: e.target.value})} required style={inputStyle} />
                       </div>
                       <div>
                         <label style={labelStyle}>Tổng số vé bán <span style={{ color: '#e74c3c' }}>*</span></label>
@@ -353,8 +372,8 @@ export default function EventConfigView({ event, onComplete }) {
                         tickets.map(t => (
                           <tr key={t.id}>
                             <td style={{ fontWeight: 600 }}>{t.name}</td>
-                            <td>{t.zone?.name || t.zoneId}</td>
-                            <td style={{ color: '#fdcb6e' }}>{Number(t.price).toLocaleString()} ₫</td>
+                            <td>{t.zoneName || zones.find(z => String(z.id) === String(t.zoneId))?.name || t.zone?.name || '—'}</td>
+                            <td style={{ color: '#fdcb6e' }}>{formatCurrency(t.price)}</td>
                             <td>{t.totalQuantity} (Tối đa {t.maxPerBooking})</td>
                             <td>
                               <button className="btn btn-sm" style={{ background: '#0984e3', marginRight: 6 }} onClick={() => startEditTicket(t)}>Sửa</button>
@@ -374,12 +393,15 @@ export default function EventConfigView({ event, onComplete }) {
 
         {/* Footer */}
         <div className="admin-dialog-body admin-inline-actions admin-dialog-actions" style={{ borderTop: '1px solid var(--border)' }}>
-          <button className="btn btn-primary" style={{ background: '#27ae60' }} onClick={() => {
-            toast.success('Đã hoàn tất toàn bộ dữ liệu sự kiện!');
-            if(onComplete) onComplete();
-          }}>
-            ✅ Hoàn tất & Gửi yêu cầu duyệt tới Admin
+          <button type="button" className="btn btn-outline" onClick={onComplete} disabled={reviewSubmitting}>
+            Đóng
           </button>
+          {isManager && event.status === 'DRAFT' && (
+            <button type="button" className="btn btn-primary" style={{ background: '#27ae60' }}
+              onClick={handleSubmitForReview} disabled={reviewSubmitting || timesSubmitting || ticketSubmitting || zoneSubmitting}>
+              {reviewSubmitting ? 'Đang gửi...' : 'Gửi duyệt'}
+            </button>
+          )}
         </div>
       </div>
   );
