@@ -1,21 +1,25 @@
+import { parseVietnamTime } from './helpers.js';
+
 const startOfDay = (value) => value ? new Date(`${value}T00:00:00`) : null;
 const endOfDay = (value) => value ? new Date(`${value}T23:59:59.999`) : null;
 
-export function filterAndSortEvents(events, filters) {
+export const hasEventEnded = (event, now = Date.now()) =>
+  event.status === 'COMPLETED' || parseVietnamTime(event.endTime) <= now;
+
+export function filterAndSortEvents(events, filters, now = Date.now()) {
   const from = startOfDay(filters.fromDate);
   const to = endOfDay(filters.toDate);
   const minPrice = filters.minPrice === '' ? null : Number(filters.minPrice);
   const maxPrice = filters.maxPrice === '' ? null : Number(filters.maxPrice);
 
   const result = events.filter(event => {
+    if (hasEventEnded(event, now)) return false;
     const date = new Date(event.startTime);
     const price = event.minPrice == null && event.onSale !== undefined ? null : Number(event.minPrice || 0);
     if (from && date < from) return false;
     if (to && date > to) return false;
     if (minPrice !== null && Number.isFinite(minPrice) && (price === null || price < minPrice)) return false;
     if (maxPrice !== null && Number.isFinite(maxPrice) && (price === null || price > maxPrice)) return false;
-    if (filters.availability === 'available' && (event.onSale === false || event.isSoldOut)) return false;
-    if (filters.availability === 'soldout' && !event.isSoldOut) return false;
     return true;
   });
 

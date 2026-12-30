@@ -5,6 +5,8 @@ import EventSlider from '../components/EventSlider';
 import EventCard from '../components/EventCard';
 import EventArtwork from '../components/EventArtwork';
 import { formatCurrency, vietnamCalendarDate, parseVietnamTime } from '../utils/helpers';
+import { hasEventEnded } from '../utils/eventFilters';
+import useEventListTime from '../hooks/useEventListTime';
 import { clearRecentlyViewedEvents, getRecentlyViewedEvents, refreshRecentlyViewedEvents } from '../utils/recentEvents';
 
 export default function HomePage() {
@@ -22,6 +24,12 @@ export default function HomePage() {
   const [dragStartX, setDragStartX] = useState(0);
   const [dragScrollLeft, setDragScrollLeft] = useState(0);
   const [wasDragged, setWasDragged] = useState(false);
+
+  const now = useEventListTime();
+  const visibleFeatured = featured.filter(event => !hasEventEnded(event, now));
+  const visibleRecent = recentlyViewed.filter(event => !hasEventEnded(event, now));
+  const featuredCount = visibleFeatured.length;
+  const activeHeroIndex = featuredCount > 0 ? heroIndex % featuredCount : 0;
 
   const handleTrendingMouseDown = (e) => {
     setIsDragging(true);
@@ -59,7 +67,7 @@ export default function HomePage() {
       const [year, month] = vietnamCalendarDate(now).split('-').map(Number);
       const nextMonth = Date.UTC(year, month, 1) - 7 * 3600000;
       const activeEvents = allEvents
-        .filter(event => ['PUBLISHED', 'ONGOING'].includes(event.status) && parseVietnamTime(event.endTime) > now)
+        .filter(event => ['PUBLISHED', 'ONGOING'].includes(event.status) && !hasEventEnded(event, now))
         .sort((first, second) => new Date(first.startTime) - new Date(second.startTime));
 
       setThisWeek(activeEvents.filter(event => parseVietnamTime(event.startTime) <= weekAhead));
@@ -79,13 +87,13 @@ export default function HomePage() {
 
   // Auto-slide hero
   useEffect(() => {
-    if (featured.length < 2) return;
+    if (featuredCount < 2) return;
     const interval = setInterval(() => {
       if (heroRef.current?.matches(':hover, :focus-within') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      setHeroIndex(prev => (prev + 1) % featured.length);
+      setHeroIndex(prev => (prev + 1) % featuredCount);
     }, 5000);
     return () => clearInterval(interval);
-  }, [featured]);
+  }, [featuredCount]);
 
   if (loadError) return (
     <div className="container section empty-state" role="alert">
@@ -98,13 +106,13 @@ export default function HomePage() {
   return (
     <div className="fade-in" style={{ paddingBottom: '60px' }}>
       {/* Cinematic Hero Carousel */}
-      {featured.length > 0 && (
+      {featuredCount > 0 && (
         <section className="hero-carousel fade-in" ref={heroRef} aria-label="Sự kiện bán chạy">
-          {featured.map((ev, idx) => (
+          {visibleFeatured.map((ev, idx) => (
             <div
               key={ev.id}
-              className={`hero-slide ${idx === heroIndex ? 'active' : ''}`}
-              inert={idx !== heroIndex}
+              className={`hero-slide ${idx === activeHeroIndex ? 'active' : ''}`}
+              inert={idx !== activeHeroIndex}
             >
               <EventArtwork sources={[ev.bannerUrl, ev.thumbnailUrl, ev.imageUrl]} className="event-artwork-background" />
               <div className="hero-overlay">
@@ -125,13 +133,13 @@ export default function HomePage() {
             </div>
           ))}
           <div className="hero-nav">
-            {featured.map((_, idx) => (
+            {visibleFeatured.map((_, idx) => (
               <button
                 key={idx}
-                className={`hero-dot ${idx === heroIndex ? 'active' : ''}`}
+                className={`hero-dot ${idx === activeHeroIndex ? 'active' : ''}`}
                 onClick={() => setHeroIndex(idx)}
                 aria-label={`Xem sự kiện nổi bật ${idx + 1}`}
-                aria-current={idx === heroIndex ? 'true' : undefined}
+                aria-current={idx === activeHeroIndex ? 'true' : undefined}
               />
             ))}
           </div>
@@ -139,7 +147,7 @@ export default function HomePage() {
       )}
 
       {/* Empty State Fallback */}
-      {featured.length === 0 && (
+      {featuredCount === 0 && (
         <section className="container section" style={{ textAlign: 'center' }}>
           <h2>Chào mừng đến với hệ thống đặt vé</h2>
           <p className="text-muted" style={{ marginTop: '10px' }}>Hiện tại chưa có sự kiện nổi bật nào.</p>
@@ -147,7 +155,7 @@ export default function HomePage() {
       )}
 
       {/* ═══ Trending Ranking ═══ */}
-      {featured.length > 0 && (
+      {featuredCount > 0 && (
         <section className="trending-section fade-in">
           <div className="container">
             <div className="trending-header">
@@ -162,7 +170,7 @@ export default function HomePage() {
               onMouseUp={handleTrendingMouseUp}
               onMouseLeave={handleTrendingMouseLeave}
             >
-              {featured.slice(0, 10).map((ev, idx) => (
+              {visibleFeatured.slice(0, 10).map((ev, idx) => (
                 <div
                   key={ev.id}
                   className="trending-card"
@@ -189,12 +197,12 @@ export default function HomePage() {
 
       {/* Horizontal Sliders */}
       <EventSlider
-        events={featured}
+        events={visibleFeatured}
         title="Nổi Bật Nhất"
         subtitle="Những sự kiện được quan tâm nhiều nhất hiện tại"
       />
 
-      {recentlyViewed.length > 0 && (
+      {visibleRecent.length > 0 && (
         <section className="container section recent-events-section">
           <div className="recent-events-header">
             <h2 className="section-title">Đã xem gần đây</h2>
@@ -203,19 +211,19 @@ export default function HomePage() {
             </button>
           </div>
           <div className="grid grid-3">
-            {recentlyViewed.slice(0, 6).map(event => <EventCard key={event.id} event={event} />)}
+            {visibleRecent.slice(0, 6).map(event => <EventCard key={event.id} event={event} />)}
           </div>
         </section>
       )}
 
       <EventSlider
-        events={thisWeek}
+        events={thisWeek.filter(event => !hasEventEnded(event, now))}
         title="Hot Trong Tuần"
         subtitle="Sắp diễn ra trong 7 ngày tới, đừng bỏ lỡ!"
       />
 
       <EventSlider
-        events={thisMonth}
+        events={thisMonth.filter(event => !hasEventEnded(event, now))}
         title="Tháng Này Có Gì Vui"
         subtitle="Khám phá các sự kiện bùng nổ trong tháng này"
       />

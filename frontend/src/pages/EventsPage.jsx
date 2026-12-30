@@ -4,6 +4,7 @@ import { eventApi, getAllPages } from '../services/api';
 import EventCard from '../components/EventCard';
 import { CATEGORY_LABELS } from '../utils/helpers';
 import { filterAndSortEvents } from '../utils/eventFilters';
+import useEventListTime from '../hooks/useEventListTime';
 
 const PAGE_SIZE = 12;
 
@@ -12,6 +13,7 @@ export default function EventsPage() {
   const [events, setEvents] = useState([]);
   const [loadedKey, setLoadedKey] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const now = useEventListTime();
   const keyword = searchParams.get('keyword') || '';
   const category = searchParams.get('category') || '';
   const queryKey = JSON.stringify([category, keyword]);
@@ -22,7 +24,6 @@ export default function EventsPage() {
     toDate: searchParams.get('toDate') || '',
     minPrice: searchParams.get('minPrice') || '',
     maxPrice: searchParams.get('maxPrice') || '',
-    availability: searchParams.get('availability') || '',
     sort: searchParams.get('sort') || 'dateAsc',
   };
 
@@ -43,7 +44,7 @@ export default function EventsPage() {
     ? 'Từ ngày phải trước hoặc bằng đến ngày.'
     : priceFields.some(price => !Number.isSafeInteger(price) || price < 0)
       || (priceFields.length === 2 && priceFields[0] > priceFields[1]) ? 'Khoảng giá vé không hợp lệ.' : '';
-  const filteredEvents = filterError ? [] : filterAndSortEvents(events, filters);
+  const filteredEvents = filterError ? [] : filterAndSortEvents(events, filters, now);
   const totalPages = Math.ceil(filteredEvents.length / PAGE_SIZE);
   const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
   const visibleEvents = filteredEvents.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -51,6 +52,7 @@ export default function EventsPage() {
   const updateParam = (name, value) => {
     setSearchParams(previous => {
       const next = new URLSearchParams(previous);
+      next.delete('availability');
       if (value) next.set(name, value); else next.delete(name);
       next.set('page', '0');
       return next;
@@ -104,15 +106,6 @@ export default function EventsPage() {
             value={filters.maxPrice} onChange={event => updateParam('maxPrice', event.target.value)} />
         </div>
         <div className="filter-field">
-          <label htmlFor="event-availability">Tình trạng vé</label>
-          <select id="event-availability" value={filters.availability}
-            onChange={event => updateParam('availability', event.target.value)}>
-            <option value="">Tất cả</option>
-            <option value="available">Còn vé</option>
-            <option value="soldout">Hết vé</option>
-          </select>
-        </div>
-        <div className="filter-field">
           <label htmlFor="event-sort">Sắp xếp</label>
           <select id="event-sort" value={filters.sort}
             onChange={event => updateParam('sort', event.target.value)}>
@@ -146,6 +139,7 @@ export default function EventsPage() {
                 <button key={i} className={i === safePage ? 'active' : ''}
                   onClick={() => setSearchParams(previous => {
                     const next = new URLSearchParams(previous);
+                    next.delete('availability');
                     next.set('page', i.toString());
                     return next;
                   })}>{i + 1}</button>

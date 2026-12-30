@@ -7,7 +7,7 @@ import {
   createCalendarEntry,
   shareEvent,
 } from '../src/utils/eventActions.js';
-import { filterAndSortEvents, filterBookings } from '../src/utils/eventFilters.js';
+import { filterAndSortEvents, filterBookings, hasEventEnded } from '../src/utils/eventFilters.js';
 import { buildAttendeeCsv } from '../src/utils/csv.js';
 import { loadTicketQrImages } from '../src/utils/ticketActions.js';
 
@@ -76,7 +76,7 @@ test('Google Calendar and ICS contain complete event data', () => {
   assert.throws(() => createCalendarEntry(event, 'outlook'), /không được hỗ trợ/);
 });
 
-test('advanced event filters combine date, price, availability and sorting', () => {
+test('advanced filters combine date, price and sorting while retaining sold-out events', () => {
   const events = [
     event,
     { ...event, id: 8, title: 'Sự kiện rẻ', startTime: '2026-10-18T12:00:00.000Z', minPrice: 100000 },
@@ -84,9 +84,21 @@ test('advanced event filters combine date, price, availability and sorting', () 
   ];
   const result = filterAndSortEvents(events, {
     fromDate: '2026-10-18', toDate: '2026-10-20', minPrice: '90000', maxPrice: '300000',
-    availability: 'available', sort: 'priceAsc',
-  });
-  assert.deepEqual(result.map(item => item.id), [8, 7]);
+    sort: 'priceAsc',
+  }, Date.parse('2026-10-17T00:00:00Z'));
+  assert.deepEqual(result.map(item => item.id), [8, 9, 7]);
+});
+
+test('ended events are excluded before pagination, using Vietnam time and the completed status', () => {
+  const now = Date.parse('2026-10-20T10:00:00Z');
+  const events = [
+    { ...event, id: 11, status: 'PUBLISHED', endTime: '2026-10-20T16:59:59' },
+    { ...event, id: 12, status: 'ONGOING', endTime: '2026-10-20T17:00:00' },
+    { ...event, id: 13, status: 'COMPLETED', endTime: '2026-10-20T18:00:00' },
+    { ...event, id: 14, status: 'ONGOING', endTime: '2026-10-20T17:00:01' },
+  ];
+  assert.deepEqual(events.map(item => hasEventEnded(item, now)), [true, true, true, false]);
+  assert.deepEqual(filterAndSortEvents(events, { minPrice: '', maxPrice: '' }, now).map(item => item.id), [14]);
 });
 
 test('my bookings can be searched and filtered by check-in state', () => {
