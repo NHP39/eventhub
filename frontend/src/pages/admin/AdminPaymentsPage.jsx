@@ -1,5 +1,6 @@
 import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api, { getAllPages } from '../../services/api';
 import toast from 'react-hot-toast';
 import { formatCurrency, formatDateTime } from '../../utils/helpers';
@@ -56,6 +57,7 @@ export default function AdminPaymentsPage() {
       <div className="admin-header">
         <h1>💳 Quản lý Thanh toán & Giao dịch</h1>
         <p style={{ color: 'var(--text-muted)' }}>Xem lịch sử giao dịch và dòng tiền hệ thống</p>
+        <Link to="/admin/finance">Đối chiếu hoa hồng và quyết toán</Link>
       </div>
 
       {loading ? <div className="spinner" /> : (

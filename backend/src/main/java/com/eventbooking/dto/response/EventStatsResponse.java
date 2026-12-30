@@ -21,6 +21,9 @@ public class EventStatsResponse {
     private BigDecimal totalServiceFees;
     private BigDecimal totalRefunds;
     private BigDecimal totalSimulatedRefunds;
+    private BigDecimal totalCommission;
+    private BigDecimal totalOrganizerRevenue;
+    private long ordersNeedingReview;
 
     // Attendance
     private long totalCheckedIn;

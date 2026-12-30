@@ -18,6 +18,10 @@ import java.time.LocalDateTime;
 
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
+    @Query("select e from Event e left join fetch e.manager m where (:managerId is null or m.id = :managerId) "
+            + "and (:eventId is null or e.id = :eventId) and (e.status not in ('DRAFT','PENDING_REVIEW') or m.id is null) "
+            + "order by e.endTime desc, e.id desc")
+    List<Event> findForFinance(@Param("managerId") Long managerId, @Param("eventId") Long eventId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Event e WHERE e.id = :id")
     Optional<Event> findByIdForUpdate(@Param("id") Long id);

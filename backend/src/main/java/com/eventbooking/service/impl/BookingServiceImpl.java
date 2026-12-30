@@ -161,6 +161,12 @@ public class BookingServiceImpl implements BookingService {
         String feeStr = systemConfigService.getConfigValue(SystemConfigServiceImpl.KEY_SERVICE_FEE, "0");
         BigDecimal serviceFeePerTicket = new BigDecimal(feeStr);
         BigDecimal totalServiceFee = serviceFeePerTicket.multiply(BigDecimal.valueOf(paidTickets));
+        BigDecimal rate = new BigDecimal(systemConfigService.getConfigValue(SystemConfigServiceImpl.KEY_COMMISSION_RATE, "0"));
+        var split = com.eventbooking.service.RevenueSplit.calculate(totalAmount, totalServiceFee, rate);
+        booking.setTicketAmount(split.tickets());
+        booking.setServiceFeeAmount(split.fees());
+        booking.setCommissionRate(split.rate());
+        booking.setCommissionAmount(split.commission());
         totalAmount = totalAmount.add(totalServiceFee);
         if (totalAmount.signum() < 0 || totalAmount.compareTo(new BigDecimal("999999999999")) > 0) {
             throw new BadRequestException("Tổng tiền đơn vượt giới hạn cho phép");

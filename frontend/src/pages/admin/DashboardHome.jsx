@@ -2,6 +2,7 @@ import ChartFrame from './ChartFrame';
 import ScrollableTable from '../../components/ScrollableTable';
 import EventArtwork from '../../components/EventArtwork';
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { dashboardApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency, STATUS_COLORS, STATUS_LABELS } from '../../utils/helpers';
@@ -80,6 +81,12 @@ export default function DashboardHome() {
           <span>Phí dịch vụ <strong>{formatCurrency(stats.totalServiceFees)}</strong></span>
           <span>Hoàn thực tế <strong>{formatCurrency(stats.totalRefunds)}</strong></span>
           <span>Hoàn mô phỏng <strong>{formatCurrency(stats.totalSimulatedRefunds)}</strong></span>
+          {stats.totalCommission != null && <>
+            <span>Hoa hồng <strong>{formatCurrency(stats.totalCommission)}</strong></span>
+            <span>Phần ban tổ chức <strong>{formatCurrency(stats.totalOrganizerRevenue)}</strong></span>
+          </>}
+          {stats.ordersNeedingReview > 0 && <span>{stats.ordersNeedingReview} đơn cần đối soát</span>}
+          <Link to="/admin/finance">Xem tài chính và quyết toán</Link>
         </div>
       )}
 

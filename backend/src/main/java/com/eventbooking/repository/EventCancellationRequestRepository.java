@@ -11,6 +11,9 @@ import java.util.Optional;
 
 @Repository
 public interface EventCancellationRequestRepository extends JpaRepository<EventCancellationRequest, Long> {
+    @org.springframework.data.jpa.repository.Query("select distinct r.event.id from EventCancellationRequest r "
+            + "where r.event.id in :ids and r.status in ('PENDING','APPROVED','REFUND_PENDING')")
+    java.util.List<Long> findFinanceBlockedEvents(@org.springframework.data.repository.query.Param("ids") java.util.List<Long> ids);
     @org.springframework.data.jpa.repository.Query("SELECT r.event.id FROM EventCancellationRequest r WHERE r.id = :id")
     Optional<Long> findEventId(@org.springframework.data.repository.query.Param("id") Long id);
 

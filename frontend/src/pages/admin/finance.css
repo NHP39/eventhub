@@ -1,0 +1,56 @@
+.finance-page, .finance-detail, .finance-request, .finance-order-list {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.finance-notice {
+  color: #ffeaa7;
+  font-weight: 600;
+}
+
+.finance-page .card {
+  padding: 16px;
+  min-width: 0;
+}
+
+.finance-totals .card {
+  padding: 12px;
+}
+
+.finance-filters, .finance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.finance-totals {
+  margin: 12px 0;
+  align-items: stretch;
+}
+
+.finance-totals dd {
+  font-weight: 700;
+  margin: 4px 0 0;
+}
+
+.finance-page label, .finance-page h2 {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.finance-orders {
+  min-width: 860px;
+}
+
+.finance-receipt {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.finance-history {
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}

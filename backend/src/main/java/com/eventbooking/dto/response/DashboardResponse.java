@@ -23,6 +23,9 @@ public class DashboardResponse {
     private BigDecimal totalServiceFees;
     private BigDecimal totalRefunds;
     private BigDecimal totalSimulatedRefunds;
+    private BigDecimal totalCommission;
+    private BigDecimal totalOrganizerRevenue;
+    private long ordersNeedingReview;
     private List<DailyRevenueResponse> dailyRevenues;
     private List<BookingResponse> recentBookings;
     private List<TopEventDto> topEvents;

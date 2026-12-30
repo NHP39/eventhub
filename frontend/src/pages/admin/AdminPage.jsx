@@ -66,6 +66,9 @@ function AdminSidebar() {
       <Link to="/admin/cancellation-requests" className={isActive('/admin/cancellation-requests')}>
         <HiOutlineXCircle /> Yêu cầu Hủy
       </Link>
+      <Link to="/admin/finance" className={isActive('/admin/finance')}>
+        <HiOutlineCreditCard /> {isAdmin ? 'Quản lý tài chính' : 'Doanh thu và quyết toán'}
+      </Link>
 
       {isAdmin && (
         <>

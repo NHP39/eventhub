@@ -108,6 +108,9 @@ function EventStats({ eventId }) {
           <div style={statLabel}>Tổng thanh toán thành công</div>
           {stats.totalTicketRevenue != null && <div style={statLabel}>Tiền vé {formatCurrency(stats.totalTicketRevenue)} · Phí {formatCurrency(stats.totalServiceFees)}</div>}
           {stats.totalRefunds != null && <div style={statLabel}>Hoàn thực tế {formatCurrency(stats.totalRefunds)} · Mô phỏng {formatCurrency(stats.totalSimulatedRefunds)}</div>}
+          {stats.totalCommission != null && <div style={statLabel}>Hoa hồng {formatCurrency(stats.totalCommission)} · Phần ban tổ chức {formatCurrency(stats.totalOrganizerRevenue)}</div>}
+          {stats.ordersNeedingReview > 0 && <div style={statLabel}>{stats.ordersNeedingReview} đơn cần đối soát</div>}
+          <Link to={`/admin/finance?eventId=${eventId}#finance-detail`}>Xem bảng kê quyết toán</Link>
         </div>
         <div style={cardStyle}>
           <div style={{ position: 'absolute', top: 12, right: 16, fontSize: '2rem', opacity: 0.12 }}>🎫</div>

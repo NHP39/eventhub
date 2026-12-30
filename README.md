@@ -72,7 +72,7 @@ Muốn đổi cấu hình, cập nhật `backend/.env` rồi khởi động lạ
    az webapp deploy --resource-group "<resource-group>" --name "<azure-app>" --src-path backend/target/event-booking-backend-1.0.0.jar --type jar
    ```
 
-4. Kiểm tra `https://<azure-app>.azurewebsites.net/api/events?size=1` trả JSON. Profile `azure` tắt bộ lọc CORS của Spring và kiểm tra schema bằng Flyway và Hibernate. Với database Render đã ở V7, Flyway kiểm tra lịch sử khi khởi động. Seed chỉ dùng trong môi trường dữ liệu mẫu.
+4. Kiểm tra `https://<azure-app>.azurewebsites.net/api/events?size=1` trả JSON. Profile `azure` tắt bộ lọc CORS của Spring và kiểm tra schema bằng Flyway và Hibernate. Khi cập nhật từ V7, lần khởi động đầu tiên áp dụng migration V8 cho bảng kê hoa hồng và quyết toán. Các đơn cũ chưa có bảng kê được đánh dấu để đối soát. Seed chỉ dùng trong môi trường dữ liệu mẫu.
 
 ### Frontend trên Vercel
 

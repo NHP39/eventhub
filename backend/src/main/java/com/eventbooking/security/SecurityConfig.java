@@ -52,6 +52,9 @@ public class SecurityConfig {
 
                 // Dashboard: ADMIN + MANAGER (Manager sees only own data via service layer)
                 .requestMatchers("/api/dashboard/**").hasAnyRole("ADMIN", "MANAGER")
+                .requestMatchers("/api/finance/requests/*/decision").hasRole("ADMIN")
+                .requestMatchers("/api/finance/events/*/requests").hasRole("MANAGER")
+                .requestMatchers("/api/finance", "/api/finance/**").hasAnyRole("ADMIN", "MANAGER")
 
                 // Admin-only: user management, organizer request management
                 .requestMatchers("/api/admin/**", "/api/configs", "/api/configs/**",

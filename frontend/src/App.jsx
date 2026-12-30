@@ -31,6 +31,7 @@ const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
 const AdminOrganizerRequestsPage = lazy(() => import('./pages/admin/AdminOrganizerRequestsPage'));
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'));
+const EventFinancePage = lazy(() => import('./pages/admin/EventFinancePage'));
 const AdminCancellationRequestsPage = lazy(() => import('./pages/admin/AdminCancellationRequestsPage'));
 const ManagerEventStatsPage = lazy(() => import('./pages/admin/ManagerEventStatsPage'));
 const DashboardHome = lazy(() => import('./pages/admin/DashboardHome'));
@@ -92,6 +93,7 @@ function App() {
               <Route path="organizer-requests" element={<AdminOnly><AdminOrganizerRequestsPage /></AdminOnly>} />
               <Route path="settings" element={<AdminOnly><AdminSettingsPage /></AdminOnly>} />
               <Route path="payments" element={<AdminOnly><AdminPaymentsPage /></AdminOnly>} />
+              <Route path="finance" element={<EventFinancePage />} />
               <Route path="cancellation-requests" element={<AdminCancellationRequestsPage />} />
             </Route>
 

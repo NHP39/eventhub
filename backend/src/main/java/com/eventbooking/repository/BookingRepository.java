@@ -18,6 +18,11 @@ import java.util.Optional;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+
+       @Query("select b from Booking b left join fetch b.payment p where b.event.id in :ids "
+              + "and ((b.status = 'CONFIRMED' and b.totalAmount > 0) "
+              + "or p.status in ('SUCCESS','REFUND_PENDING','REFUNDED')) order by b.id")
+       List<Booking> findFinancialBookings(@Param("ids") List<Long> eventIds);
        @Query("SELECT b.event.id FROM Booking b WHERE b.id = :id")
        Optional<Long> findEventId(@Param("id") Long id);
 

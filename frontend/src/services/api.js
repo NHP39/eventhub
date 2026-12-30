@@ -40,6 +40,13 @@ export const authApi = {
   resetPassword: (data) => api.post('/auth/reset-password', data),
 };
 
+export const financeApi = {
+  overview: (params, signal) => api.get('/finance', { params, signal }),
+  event: (id, signal) => api.get(`/finance/events/${id}`, { signal }),
+  submit: (id, note) => api.post(`/finance/events/${id}/requests`, { note }),
+  decide: (id, action, reason) => api.post(`/finance/requests/${id}/decision`, { action, reason }),
+};
+
 // ── Events ─────────────────────────────────────
 export const eventApi = {
   getPublished: (params) => api.get('/events', { params }),

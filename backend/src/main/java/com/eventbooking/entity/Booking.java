@@ -39,6 +39,18 @@ public class Booking {
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "ticket_amount", precision = 14, scale = 2)
+    private BigDecimal ticketAmount;
+
+    @Column(name = "service_fee_amount", precision = 14, scale = 2)
+    private BigDecimal serviceFeeAmount;
+
+    @Column(name = "commission_rate", columnDefinition = "numeric")
+    private BigDecimal commissionRate;
+
+    @Column(name = "commission_amount", precision = 14, scale = 2)
+    private BigDecimal commissionAmount;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
