@@ -14,6 +14,8 @@ public class DashboardResponse {
     private long totalEvents;
     private long totalBookings;
     private long confirmedBookings;
+    private long pendingBookings;
+    private long expiredBookings;
     private long cancelledBookings;
     private long pendingEvents;
     private long pendingOrganizerRequests;

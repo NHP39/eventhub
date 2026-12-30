@@ -52,7 +52,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public PaymentResponse processPayment(Long userId, PaymentRequest request) {
-        throw new BadRequestException("Đơn trả phí chỉ được thanh toán qua ZaloPay Sandbox");
+        throw new BadRequestException("Vui lòng chọn ZaloPay để thanh toán đơn vé này.");
     }
 
     @Override

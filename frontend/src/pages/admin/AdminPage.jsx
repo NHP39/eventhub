@@ -39,7 +39,7 @@ function AdminSidebar() {
           <div>
             <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#fff' }}>{user?.fullName}</div>
             <div style={{ fontSize: '0.75rem', color: isAdmin ? '#e74c3c' : '#3498db', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              {isAdmin ? '⚙️ Admin' : '🏢 Ban tổ chức'}
+              {isAdmin ? 'Quản trị viên' : '🏢 Ban tổ chức'}
             </div>
           </div>
         </div>
@@ -52,19 +52,19 @@ function AdminSidebar() {
       </Link>
 
       <Link to="/admin" className={location.pathname === '/admin' ? 'active' : ''}>
-        <HiOutlineChartBar /> Dashboard
+        <HiOutlineChartBar /> Tổng quan
       </Link>
       <Link to="/admin/events" className={isActive('/admin/events')}>
-        <HiOutlineCalendar /> {isManager ? 'Sự kiện của tôi' : 'Quản lý Sự kiện'}
+        <HiOutlineCalendar /> {isManager ? 'Sự kiện của tôi' : 'Quản lý sự kiện'}
       </Link>
       <Link to="/admin/bookings" className={isActive('/admin/bookings')}>
-        <HiOutlineTicket /> {isManager ? 'Đơn đặt vé' : 'Quản lý Đặt vé'}
+        <HiOutlineTicket /> {isManager ? 'Đơn đặt vé' : 'Quản lý đặt vé'}
       </Link>
       <Link to="/admin/check-in" className={isActive('/admin/check-in')}>
-        <HiOutlineTicket /> Check-in QR
+        <HiOutlineTicket /> Soát vé QR
       </Link>
       <Link to="/admin/cancellation-requests" className={isActive('/admin/cancellation-requests')}>
-        <HiOutlineXCircle /> Yêu cầu Hủy
+        <HiOutlineXCircle /> Yêu cầu hủy
       </Link>
       <Link to="/admin/finance" className={isActive('/admin/finance')}>
         <HiOutlineCreditCard /> {isAdmin ? 'Quản lý tài chính' : 'Doanh thu và quyết toán'}

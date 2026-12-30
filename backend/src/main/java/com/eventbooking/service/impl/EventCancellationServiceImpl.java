@@ -74,7 +74,10 @@ public class EventCancellationServiceImpl implements EventCancellationService {
         BigDecimal amount = BigDecimal.ZERO;
         for (Booking b : confirmedBookings) {
             tickets += b.getTotalTickets();
-            amount = amount.add(b.getTotalAmount());
+            Payment payment = b.getPayment();
+            if (payment != null && payment.getStatus() == PaymentStatus.SUCCESS) {
+                amount = amount.add(payment.getAmount());
+            }
         }
         Map<String, Object> map = new HashMap<>();
         map.put("totalTicketsSold", tickets);
@@ -111,6 +114,9 @@ public class EventCancellationServiceImpl implements EventCancellationService {
         EventCancelStatus next = approved ? EventCancelStatus.APPROVED : EventCancelStatus.REJECTED;
         if (req.getStatus() == next) return mapToDto(req);
         if (req.getStatus() != EventCancelStatus.PENDING) throw new BadRequestException("Yêu cầu đã qua bước chờ duyệt");
+        if (!approved && (adminNote == null || adminNote.isBlank())) {
+            throw new BadRequestException("Vui lòng nhập lý do từ chối");
+        }
         if (approved) ensureCancellable(req.getEvent());
         req.setStatus(next);
         req.setAdminNote(adminNote);

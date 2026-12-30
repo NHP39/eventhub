@@ -18,6 +18,17 @@ import java.util.Optional;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+       @Query("""
+              select b from Booking b join b.event e
+              where (:admin = true or e.manager.id = :actor)
+                and (:status is null or b.status = :status)
+                and (:keyword = '' or locate(lower(:keyword), lower(b.bookingCode)) > 0
+                     or locate(lower(:keyword), lower(e.title)) > 0)
+              """)
+       Page<Booking> searchOrders(@Param("admin") boolean admin, @Param("actor") Long actor,
+                                  @Param("status") BookingStatus status, @Param("keyword") String keyword,
+                                  Pageable pageable);
+
 
        @Query("select b from Booking b left join fetch b.payment p where b.event.id in :ids "
               + "and ((b.status = 'CONFIRMED' and b.totalAmount > 0) "

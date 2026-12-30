@@ -204,7 +204,7 @@ public class EventServiceImpl implements EventService {
                 .saleStartTime(request.getSaleStartTime())
                 .saleEndTime(request.getSaleEndTime())
                 .status(EventStatus.DRAFT)
-                .isFeatured(request.getIsFeatured() != null ? request.getIsFeatured() : false)
+                .isFeatured(securityUtils.isCurrentUserAdmin() && Boolean.TRUE.equals(request.getIsFeatured()))
                 .build();
 
         event = eventRepository.save(event);
@@ -259,7 +259,7 @@ public class EventServiceImpl implements EventService {
         event.setEndTime(request.getEndTime());
         event.setSaleStartTime(saleStart);
         event.setSaleEndTime(saleEnd);
-        if (request.getIsFeatured() != null) event.setIsFeatured(request.getIsFeatured());
+        if (securityUtils.isCurrentUserAdmin() && request.getIsFeatured() != null) event.setIsFeatured(request.getIsFeatured());
 
         event = eventRepository.save(event);
         return eventMapper.toResponse(event);
@@ -335,7 +335,8 @@ public class EventServiceImpl implements EventService {
             default -> false;
         };
         if (!allowed) throw new BadRequestException("Không thể chuyển sang trạng thái đã chọn");
-        if (current == EventStatus.PUBLISHED && status == EventStatus.CANCELLED && securityUtils.isCurrentUserManager()) {
+        if ((current == EventStatus.PUBLISHED || current == EventStatus.ONGOING)
+                && status == EventStatus.CANCELLED && securityUtils.isCurrentUserManager()) {
             throw new BadRequestException("Ban tổ chức cần gửi yêu cầu hủy sự kiện đã công khai");
         }
         if (status == EventStatus.CANCELLED && bookingRepository.existsByEventIdAndIsCheckedInTrue(id)) {
@@ -392,8 +393,8 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional(readOnly = true)
     public List<String> getSearchSuggestions() {
-        java.time.LocalDateTime weakAgo = java.time.LocalDateTime.now().minusWeeks(1);
-        return searchHistoryRepository.findTopKeywordsSince(weakAgo, PageRequest.of(0, 5));
+        java.time.LocalDateTime weekAgo = java.time.LocalDateTime.now().minusWeeks(1);
+        return searchHistoryRepository.findTopKeywordsSince(weekAgo, PageRequest.of(0, 5));
     }
 
     @Override

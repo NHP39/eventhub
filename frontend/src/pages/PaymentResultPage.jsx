@@ -283,7 +283,7 @@ export default function PaymentResultPage() {
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.7, margin: 0, textAlign: 'center' }}>
                   Hãy kiểm tra trạng thái đơn và lịch sử giao dịch ZaloPay trước khi thanh toán lại.<br /><br />
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                    Nếu đã bị trừ tiền, hãy giữ biên nhận để đối soát.
+                    Nếu đã bị trừ tiền, hãy giữ biên nhận để kiểm tra giao dịch.
                   </span>
                 </p>
               </div>

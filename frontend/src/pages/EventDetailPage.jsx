@@ -1,3 +1,4 @@
+import { visibleEvents } from '../utils/eventVisibility';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api, { eventApi, bookingApi, favoriteApi } from '../services/api';
@@ -30,6 +31,7 @@ function EventDetails({ id }) {
   const [expandedTc, setExpandedTc] = useState(null);
   const [mapExpanded, setMapExpanded] = useState(false);
   const [relatedEvents, setRelatedEvents] = useState([]);
+  const [monthOffset, setMonthOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
@@ -48,8 +50,8 @@ function EventDetails({ id }) {
           eventApi.getPublished({ category: ev.category, size: 10 })
             .then(r => {
               const now = new Date();
-              const items = (r.data?.content || [])
-                .filter(e => e.id !== ev.id && parseVietnamTime(e.endTime) > now)
+              const items = visibleEvents((r.data?.content || [])
+                .filter(e => e.id !== ev.id && parseVietnamTime(e.endTime) > now))
                 .slice(0, 4);
               setRelatedEvents(items);
             }).catch(() => {});
@@ -384,9 +386,9 @@ function EventDetails({ id }) {
               const today = new Date(vietnamCalendarDate(now) + 'T00:00:00');
               const calendarStart = new Date(event.startTime);
               const calendarEnd = new Date(event.endTime);
-              const startYear = calendarStart.getFullYear();
-              const startMonth = calendarStart.getMonth();
-              const firstDay = new Date(startYear, startMonth, 1);
+              const firstDay = new Date(calendarStart.getFullYear(), calendarStart.getMonth() + monthOffset, 1);
+              const startYear = firstDay.getFullYear();
+              const startMonth = firstDay.getMonth();
               const lastDay = new Date(startYear, startMonth + 1, 0);
               
               // Map Sunday (0) -> 6, Monday (1) -> 0
@@ -439,14 +441,16 @@ function EventDetails({ id }) {
               return (
                 <div className="tb-calendar-container fade-in">
                   <div className="tb-calendar-header">
-                    <span style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>&lt;</span>
+                    <button type="button" className="btn btn-sm btn-outline" aria-label="Tháng trước"
+                      disabled={monthOffset === 0} onClick={() => setMonthOffset(value => value - 1)}>‹</button>
                     <div className="tb-calendar-month-item active">
                       <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--success)', marginBottom: '4px' }}>
                         Tháng {startMonth + 1}, {startYear}
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--success)' }}>{eventDaysCount} suất diễn</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--success)' }}>{eventDaysCount} ngày diễn ra sự kiện</div>
                     </div>
-                    <span style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>&gt;</span>
+                    <button type="button" className="btn btn-sm btn-outline" aria-label="Tháng sau"
+                      disabled={lastDay >= eventEndDay} onClick={() => setMonthOffset(value => value + 1)}>›</button>
                   </div>
                   <div className="tb-calendar-weekdays">
                     <div>Thứ 2</div><div>Thứ 3</div><div>Thứ 4</div>
@@ -462,7 +466,7 @@ function EventDetails({ id }) {
                           if (item.isSelectable) {
                             setSelectedDate(item.fullDate);
                           } else if (item.hasEvent) {
-                            toast.error('Ngày này đã diễn ra hoặc không thể chọn', { id: 'date-err' });
+                            toast.error('Sự kiện hiện không mở bán vé', { id: 'date-err' });
                           }
                         }}
                         style={{ cursor: item.isSelectable ? 'pointer' : 'default' }}
@@ -480,7 +484,7 @@ function EventDetails({ id }) {
 
             {event.status === 'CANCELLED' ? (
               <p style={{ color: 'var(--error)', textAlign: 'center', padding: '30px', fontSize: '1.05rem', background: 'rgba(231, 76, 60, 0.1)', borderRadius: '12px' }}>
-                🚫 Sự kiện đã bị hủy. Hệ thống đã khóa chức năng hiển thị và mua vé.
+                Sự kiện đã hủy. Nếu đã đặt vé, bạn có thể kiểm tra đơn trong mục “Vé của tôi”.
               </p>
             ) : (
               <div className="tb-ticket-list">
@@ -535,11 +539,6 @@ function EventDetails({ id }) {
                                   <button type="button" aria-label={`Tăng số lượng ${tc.name}`} onClick={() => updateQty(tc.id, 1, Math.min(tc.maxPerBooking, tc.remainingQuantity))}><HiPlus /></button>
                                 </div>
                               </div>
-                            )}
-                            {isPurchaseLocked && (
-                              <p style={{ color: '#e74c3c', fontSize: '0.9rem', marginTop: '10px', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                🔒 Hiện không thể mua vé cho ngày hôm nay hoặc trước đó. Hãy chọn ngày tiếp theo trong lịch.
-                              </p>
                             )}
                           </div>
                         )}

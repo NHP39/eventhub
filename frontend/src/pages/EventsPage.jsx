@@ -1,3 +1,4 @@
+import { visibleEvents as cleanEvents } from '../utils/eventVisibility';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { eventApi, getAllPages } from '../services/api';
@@ -44,7 +45,7 @@ export default function EventsPage() {
     ? 'Từ ngày phải trước hoặc bằng đến ngày.'
     : priceFields.some(price => !Number.isSafeInteger(price) || price < 0)
       || (priceFields.length === 2 && priceFields[0] > priceFields[1]) ? 'Khoảng giá vé không hợp lệ.' : '';
-  const filteredEvents = filterError ? [] : filterAndSortEvents(events, filters, now);
+  const filteredEvents = filterError ? [] : cleanEvents(filterAndSortEvents(events, filters, now));
   const totalPages = Math.ceil(filteredEvents.length / PAGE_SIZE);
   const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
   const visibleEvents = filteredEvents.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);

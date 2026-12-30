@@ -1,3 +1,4 @@
+import { visibleEvents as cleanEvents } from '../utils/eventVisibility';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { eventApi, getAllPages } from '../services/api';
@@ -16,7 +17,8 @@ export default function HomePage() {
   const [thisWeek, setThisWeek] = useState([]);
   const [thisMonth, setThisMonth] = useState([]);
   const [heroIndex, setHeroIndex] = useState(0);
-  const [recentlyViewed, setRecentlyViewed] = useState(getRecentlyViewedEvents);
+  const [recentRows, setRecentlyViewed] = useState(getRecentlyViewedEvents);
+  const recentlyViewed = cleanEvents(recentRows);
   const navigate = useNavigate();
   const heroRef = useRef(null);
   const trendingRef = useRef(null);
@@ -56,7 +58,7 @@ export default function HomePage() {
 
     let active = true;
     eventApi.getFeatured().then(({ data }) => {
-      if (active) setFeatured(data || []);
+      if (active) setFeatured(cleanEvents(data || []));
     }).catch(() => { });
 
     getAllPages(eventApi.getAllPublic).then(allEvents => {
@@ -66,7 +68,7 @@ export default function HomePage() {
       const weekAhead = now.getTime() + 7 * 86400000;
       const [year, month] = vietnamCalendarDate(now).split('-').map(Number);
       const nextMonth = Date.UTC(year, month, 1) - 7 * 3600000;
-      const activeEvents = allEvents
+      const activeEvents = cleanEvents(allEvents)
         .filter(event => ['PUBLISHED', 'ONGOING'].includes(event.status) && !hasEventEnded(event, now))
         .sort((first, second) => new Date(first.startTime) - new Date(second.startTime));
 

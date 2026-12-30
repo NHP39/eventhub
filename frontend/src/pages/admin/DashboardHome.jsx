@@ -33,8 +33,8 @@ export default function DashboardHome() {
 
   let cards = [
     { icon: <HiOutlineCalendar />, label: 'Sự kiện', value: stats?.totalEvents || 0, color: '#d81b2e' },
-    { icon: <HiOutlineTicket />, label: 'Đặt vé', value: stats?.totalBookings || 0, color: '#e0e0e0' },
-    { icon: <HiOutlineChartBar />, label: 'Tổng thanh toán thành công', value: formatCurrency(stats?.totalRevenue || 0), color: '#ffeaa7' },
+    { icon: <HiOutlineTicket />, label: 'Đơn đặt vé', value: stats?.totalBookings || 0, color: '#e0e0e0' },
+    { icon: <HiOutlineChartBar />, label: 'Tổng thu trước khi hoàn tiền', value: formatCurrency(stats?.totalRevenue || 0), color: '#ffeaa7' },
   ];
 
   if (isAdmin) {
@@ -52,13 +52,15 @@ export default function DashboardHome() {
 
   const pieData = [
     { name: 'Đã xác nhận', value: stats?.confirmedBookings || 0, color: '#00b894' },
+    { name: 'Chờ thanh toán', value: stats?.pendingBookings || 0, color: '#e6a23c' },
+    { name: 'Hết hạn', value: stats?.expiredBookings || 0, color: '#8395a7' },
     { name: 'Đã huỷ', value: stats?.cancelledBookings || 0, color: '#d63031' }
   ];
 
   return (
     <>
       <div className="admin-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>📊 {isAdmin ? 'Dashboard Tổng quan' : 'Dashboard Sự kiện của tôi'}</h1>
+        <h1>📊 {isAdmin ? 'Tổng quan' : 'Tổng quan sự kiện của tôi'}</h1>
       </div>
 
       <div className="dashboard-stats">
@@ -77,16 +79,16 @@ export default function DashboardHome() {
 
       {stats?.totalTicketRevenue != null && (
         <div className="card" style={{ padding: 16, marginBottom: 24, display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-          <span>Tiền vé <strong>{formatCurrency(stats.totalTicketRevenue)}</strong></span>
-          <span>Phí dịch vụ <strong>{formatCurrency(stats.totalServiceFees)}</strong></span>
-          <span>Hoàn thực tế <strong>{formatCurrency(stats.totalRefunds)}</strong></span>
-          <span>Hoàn mô phỏng <strong>{formatCurrency(stats.totalSimulatedRefunds)}</strong></span>
-          {stats.totalCommission != null && <>
-            <span>Hoa hồng <strong>{formatCurrency(stats.totalCommission)}</strong></span>
-            <span>Phần ban tổ chức <strong>{formatCurrency(stats.totalOrganizerRevenue)}</strong></span>
+          {isAdmin && <>
+            <span>Tiền vé <strong>{formatCurrency(stats.totalTicketRevenue)}</strong></span>
+            <span>Phí dịch vụ <strong>{formatCurrency(stats.totalServiceFees)}</strong></span>
+            <span>Đã hoàn thực tế <strong>{formatCurrency(stats.totalRefunds)}</strong></span>
+            {stats.totalSimulatedRefunds > 0 && <span>Hoàn tiền thử nghiệm <strong>{formatCurrency(stats.totalSimulatedRefunds)}</strong></span>}
+            {stats.totalCommission != null && <span>Hoa hồng <strong>{formatCurrency(stats.totalCommission)}</strong></span>}
           </>}
-          {stats.ordersNeedingReview > 0 && <span>{stats.ordersNeedingReview} đơn cần đối soát</span>}
-          <Link to="/admin/finance">Xem tài chính và quyết toán</Link>
+          {stats.totalOrganizerRevenue != null && <span>Doanh thu ban tổ chức <strong>{formatCurrency(stats.totalOrganizerRevenue)}</strong></span>}
+          {stats.ordersNeedingReview > 0 && <span>{stats.ordersNeedingReview} đơn cần kiểm tra giao dịch</span>}
+          <Link to="/admin/finance">Xem doanh thu và quyết toán</Link>
         </div>
       )}
 
@@ -137,8 +139,8 @@ export default function DashboardHome() {
 
         {/* Trạng thái Booking Pie Chart */}
         <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column' }}>
-          <h3 style={{ fontWeight: 700, margin: 0 }}>🎯 Trạng thái Vé</h3>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '4px' }}>Tỷ lệ Xác nhận và Hủy (Tổng)</div>
+          <h3 style={{ fontWeight: 700, margin: 0 }}>🎯 Trạng thái đơn vé</h3>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '4px' }}>Tỷ lệ theo tổng số đơn đặt vé</div>
 
           <div style={{ flex: 1, width: '100%', minHeight: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: '20px' }}>
             {pieData.some(item => item.value > 0) ? (

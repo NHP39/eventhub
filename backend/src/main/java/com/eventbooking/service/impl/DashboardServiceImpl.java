@@ -69,6 +69,8 @@ public class DashboardServiceImpl implements DashboardService {
         long totalEvents;
         long totalBookings;
         long confirmedBookings;
+        long pendingBookings;
+        long expiredBookings;
         long cancelledBookings;
         long pendingEvents = 0;
         long pendingOrganizerRequests = 0;
@@ -88,6 +90,8 @@ public class DashboardServiceImpl implements DashboardService {
             totalEvents = eventRepository.countByManagerId(managerId);
             totalBookings = bookingRepository.countByManagerId(managerId);
             confirmedBookings = bookingRepository.countByStatusAndManagerId(BookingStatus.CONFIRMED, managerId);
+            pendingBookings = bookingRepository.countByStatusAndManagerId(BookingStatus.PENDING, managerId);
+            expiredBookings = bookingRepository.countByStatusAndManagerId(BookingStatus.EXPIRED, managerId);
             cancelledBookings = bookingRepository.countByStatusAndManagerId(BookingStatus.CANCELLED, managerId);
             recentBookings = bookingRepository.findByEventManagerIdOrderByCreatedAtDesc(
                     managerId, PageRequest.of(0, 10))
@@ -113,6 +117,8 @@ public class DashboardServiceImpl implements DashboardService {
             totalEvents = eventRepository.count();
             totalBookings = bookingRepository.count();
             confirmedBookings = bookingRepository.countByStatus(BookingStatus.CONFIRMED);
+            pendingBookings = bookingRepository.countByStatus(BookingStatus.PENDING);
+            expiredBookings = bookingRepository.countByStatus(BookingStatus.EXPIRED);
             cancelledBookings = bookingRepository.countByStatus(BookingStatus.CANCELLED);
             pendingEvents = eventRepository.countByStatus(EventStatus.PENDING_REVIEW);
             pendingOrganizerRequests = organizerRegistrationRepository.countByStatus(OrganizerRequestStatus.PENDING);
@@ -182,6 +188,8 @@ public class DashboardServiceImpl implements DashboardService {
                 .totalEvents(totalEvents)
                 .totalBookings(totalBookings)
                 .confirmedBookings(confirmedBookings)
+                .pendingBookings(pendingBookings)
+                .expiredBookings(expiredBookings)
                 .cancelledBookings(cancelledBookings)
                 .pendingEvents(pendingEvents)
                 .pendingOrganizerRequests(pendingOrganizerRequests)

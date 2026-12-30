@@ -89,15 +89,7 @@ function EventStats({ eventId }) {
           <Link to="/admin/events" style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 4, display: 'block' }}>← Quay lại danh sách</Link>
           <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800 }}>📊 Thống kê: {stats.eventTitle}</h1>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <div style={{ ...cardStyle, padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 10, minWidth: 120 }}>
-            <span style={{ fontSize: '1.5rem' }}>🎟️</span>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#ff6b6b' }}>{stats.totalTicketsSold}/{stats.totalTicketsAvailable}</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Vé đã bán</div>
-            </div>
-          </div>
-        </div>
+          <Link to={`/admin/finance?eventId=${eventId}#finance-detail`}>Xem bảng kê quyết toán</Link>
       </div>
 
       {/* Stat Cards */}
@@ -105,16 +97,12 @@ function EventStats({ eventId }) {
         <div style={cardStyle}>
           <div style={{ position: 'absolute', top: 12, right: 16, fontSize: '2rem', opacity: 0.12 }}>💰</div>
           <div style={{ ...statNumber, color: '#ffeaa7' }}>{formatCurrency(stats.totalRevenue)}</div>
-          <div style={statLabel}>Tổng thanh toán thành công</div>
-          {stats.totalTicketRevenue != null && <div style={statLabel}>Tiền vé {formatCurrency(stats.totalTicketRevenue)} · Phí {formatCurrency(stats.totalServiceFees)}</div>}
-          {stats.totalRefunds != null && <div style={statLabel}>Hoàn thực tế {formatCurrency(stats.totalRefunds)} · Mô phỏng {formatCurrency(stats.totalSimulatedRefunds)}</div>}
-          {stats.totalCommission != null && <div style={statLabel}>Hoa hồng {formatCurrency(stats.totalCommission)} · Phần ban tổ chức {formatCurrency(stats.totalOrganizerRevenue)}</div>}
-          {stats.ordersNeedingReview > 0 && <div style={statLabel}>{stats.ordersNeedingReview} đơn cần đối soát</div>}
-          <Link to={`/admin/finance?eventId=${eventId}#finance-detail`}>Xem bảng kê quyết toán</Link>
+          <div style={statLabel}>Tổng thu trước khi hoàn tiền</div>
+          {stats.ordersNeedingReview > 0 && <div style={statLabel}>{stats.ordersNeedingReview} đơn cần kiểm tra giao dịch</div>}
         </div>
         <div style={cardStyle}>
           <div style={{ position: 'absolute', top: 12, right: 16, fontSize: '2rem', opacity: 0.12 }}>🎫</div>
-          <div style={{ ...statNumber, color: '#74b9ff' }}>{stats.totalTicketsSold}</div>
+          <div style={{ ...statNumber, color: '#74b9ff' }}>{stats.totalTicketsSold}/{stats.totalTicketsAvailable}</div>
           <div style={statLabel}>Vé đã bán</div>
         </div>
         <div style={cardStyle}>

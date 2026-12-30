@@ -149,11 +149,11 @@ public class EmailService {
                     </div>
                     <div style="padding: 32px 24px; color: #334155;">
                         <p style="margin: 0 0 12px; font-size: 16px;">Xin chào <strong>%s</strong>,</p>
-                        <p style="margin: 0 0 24px; line-height: 1.6;">Chúng tôi rất tiếc phải thông báo rằng sự kiện <strong>%s</strong> mà bạn đã mua vé đã bị <strong>HỦY</strong> từ phía ban tổ chức.</p>
+                        <p style="margin: 0 0 24px; line-height: 1.6;">Chúng tôi rất tiếc phải thông báo rằng sự kiện <strong>%s</strong> mà bạn đã đặt vé đã bị <strong>HỦY</strong> từ phía ban tổ chức.</p>
                         
                         <div style="background: #fef2f2; border: 2px dashed #fca5a5; border-radius: 12px; padding: 24px; text-align: center; margin: 0 0 24px;">
-                            <p style="margin: 0 0 16px; font-weight: 600; color: #b91c1c;">HƯỚNG DẪN HOÀN TIỀN (REFUND)</p>
-                            <p style="margin: 0; font-size: 14px; color: #991b1b;">Vui lòng phản hồi (reply) lại email này kèm theo <strong>Thông tin tài khoản ngân hàng (Tên ngân hàng, Số tài khoản, Tên chủ tài khoản)</strong> và mã đơn hàng của bạn để chúng tôi tiến hành hoàn tiền trong thời gian sớm nhất.</p>
+                            <p style="margin: 0 0 16px; font-weight: 600; color: #b91c1c;">TRẠNG THÁI ĐƠN VÉ</p>
+                            <p style="margin: 0; font-size: 14px; color: #991b1b;">Bạn có thể kiểm tra đơn vé trong tài khoản EventHub. Nếu đã thanh toán thành công, bạn có thể theo dõi tình trạng hoàn tiền tại đó. Đơn chưa thanh toán và vé miễn phí không phát sinh khoản hoàn.</p>
                         </div>
                         
                         <p style="margin: 0; color: #64748b; font-size: 14px; text-align: center;">Cáo lỗi vì sự bất tiện này. Cảm ơn bạn đã thông cảm.</p>

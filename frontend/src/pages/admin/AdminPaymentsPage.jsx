@@ -1,3 +1,4 @@
+import AdminDialog from '../../components/AdminDialog';
 import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -18,18 +19,17 @@ export default function AdminPaymentsPage() {
       .finally(() => { if (!signal?.aborted) setLoading(false); });
   };
 
-  const confirmRefund = async payment => {
-    const mode = window.prompt('Nhập “mô phỏng” hoặc “thực tế” để phân loại hoàn tiền.');
-    if (mode === null) return;
-    const normalized = mode.trim().toLowerCase();
-    if (normalized !== 'mô phỏng' && normalized !== 'thực tế') return toast.error('Chọn “mô phỏng” hoặc “thực tế”');
-    const evidence = window.prompt('Nhập bằng chứng hoặc mã tham chiếu hoàn tiền đã thực hiện.');
-    if (evidence === null) return;
-    if (!evidence.trim() || evidence.trim().length > 1000) return toast.error('Bằng chứng phải từ 1 đến 1.000 ký tự');
+  const [refund, setRefund] = useState(null);
+  const confirmRefund = async event => {
+    event.preventDefault();
+    if (confirming !== null) return;
+    const { payment, mode, evidence } = refund;
+    if (!mode || !evidence.trim()) return;
     setConfirming(payment.id);
     try {
-      await api.post(`/payment/${payment.id}/confirm-refund`, { evidence: evidence.trim(), simulated: normalized === 'mô phỏng' });
-      toast.success('Đã ghi nhận xác nhận hoàn tiền');
+      await api.post(`/payment/${payment.id}/confirm-refund`, { evidence: evidence.trim(), simulated: mode === 'test' });
+      setRefund(null);
+      toast.success('Đã ghi nhận hoàn tiền');
       loadPayments();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Không xác nhận được hoàn tiền');
@@ -45,7 +45,7 @@ export default function AdminPaymentsPage() {
   const getStatusBadge = (status) => {
     switch (status) {
       case 'SUCCESS': return <span className="badge" style={{ background: '#27ae60', color: '#fff' }}>Thành công</span>;
-      case 'PENDING': return <span className="badge" style={{ background: '#f39c12', color: '#fff' }}>Chờ TT</span>;
+      case 'PENDING': return <span className="badge" style={{ background: '#f39c12', color: '#fff' }}>Chờ thanh toán</span>;
       case 'FAILED': return <span className="badge" style={{ background: '#e74c3c', color: '#fff' }}>Thất bại</span>;
       case 'REFUNDED': return <span className="badge" style={{ background: '#8e44ad', color: '#fff' }}>Đã hoàn tiền</span>;
       default: return <span className="badge">{status}</span>;
@@ -57,7 +57,7 @@ export default function AdminPaymentsPage() {
       <div className="admin-header">
         <h1>💳 Quản lý Thanh toán & Giao dịch</h1>
         <p style={{ color: 'var(--text-muted)' }}>Xem lịch sử giao dịch và dòng tiền hệ thống</p>
-        <Link to="/admin/finance">Đối chiếu hoa hồng và quyết toán</Link>
+        <Link to="/admin/finance">Xem doanh thu và quyết toán</Link>
       </div>
 
       {loading ? <div className="spinner" /> : (
@@ -90,8 +90,8 @@ export default function AdminPaymentsPage() {
                     <td>{formatDateTime(p.paymentDate)}</td>
                     <td>
                       {p.status === 'REFUND_PENDING' ? <span className="badge">Chờ hoàn tiền</span> : getStatusBadge(p.status)}
-                      {p.status === 'REFUND_PENDING' && <button type="button" className="btn btn-sm btn-outline" onClick={() => confirmRefund(p)} disabled={confirming !== null}>Xác nhận hoàn tiền</button>}
-                      {p.status === 'REFUNDED' && p.refundSimulated != null && <div>{p.refundSimulated ? 'Mô phỏng' : 'Thực tế'}</div>}
+                      {p.status === 'REFUND_PENDING' && <button type="button" className="btn btn-sm btn-outline" onClick={() => setRefund({ payment: p, mode: '', evidence: '' })} disabled={confirming !== null}>Xác nhận hoàn tiền</button>}
+                      {p.status === 'REFUNDED' && p.refundSimulated != null && <div>{p.refundSimulated ? 'Thử nghiệm' : 'Thực tế'}</div>}
                     </td>
                   </tr>
                 ))}
@@ -100,6 +100,28 @@ export default function AdminPaymentsPage() {
           </ScrollableTable>
         </div>
       )}
+      {refund && <AdminDialog titleId="refund-title" maxWidth={480} onDismiss={() => { if (!confirming) setRefund(null); }}>
+        <form onSubmit={confirmRefund} style={{ display: 'grid', gap: 16 }}>
+          <h2 id="refund-title">Xác nhận hoàn tiền</h2>
+          <p>Giao dịch #{refund.payment.id} · {formatCurrency(refund.payment.amount)}</p>
+          <label>Loại giao dịch
+            <select required className="form-input" value={refund.mode}
+              onChange={e => setRefund({ ...refund, mode: e.target.value })}>
+              <option value="">Chọn loại giao dịch</option>
+              <option value="test">Thử nghiệm</option>
+              <option value="real">Thực tế</option>
+            </select>
+          </label>
+          <label>Mã tham chiếu hoặc chứng từ hoàn tiền
+            <textarea required className="form-input" maxLength={1000} value={refund.evidence}
+              onChange={e => setRefund({ ...refund, evidence: e.target.value })} />
+          </label>
+          <div className="inline-actions">
+            <button type="button" className="btn btn-outline" disabled={!!confirming} onClick={() => setRefund(null)}>Quay lại</button>
+            <button className="btn btn-primary" disabled={!!confirming || !refund.mode || !refund.evidence.trim()}>Ghi nhận</button>
+          </div>
+        </form>
+      </AdminDialog>}
     </>
   );
 }

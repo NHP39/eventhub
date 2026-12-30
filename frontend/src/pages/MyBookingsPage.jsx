@@ -73,7 +73,7 @@ export default function MyBookingsPage() {
           <select id="booking-status" value={status} onChange={event => updateStatus(event.target.value)}>
             <option value="ALL">Tất cả</option>
             <option value="PENDING">Chờ thanh toán</option>
-            <option value="CONFIRMED">Đã thanh toán</option>
+            <option value="CONFIRMED">Đã xác nhận</option>
             <option value="CANCELLED">Đã hủy</option>
             <option value="EXPIRED">{STATUS_LABELS.EXPIRED}</option>
             <option value="CHECKED_IN">Đã check-in</option>

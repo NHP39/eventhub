@@ -117,6 +117,7 @@ class EventRulesTest {
         var request = new EventRequest();
         request.setVenueId(3L);
         request.setTitle("Workshop");
+        request.setIsFeatured(true);
         var start = EventRules.now().plusDays(2);
         request.setStartTime(start);
         request.setEndTime(start.plusHours(2));
@@ -126,6 +127,7 @@ class EventRulesTest {
         var saved = org.mockito.ArgumentCaptor.forClass(Event.class);
         verify(events).save(saved.capture());
         Event event = saved.getValue();
+        assertFalse(event.getIsFeatured());
         when(events.findVenueId(1L)).thenReturn(Optional.of(3L));
         when(events.findByIdForUpdate(1L)).thenReturn(Optional.of(event));
 
@@ -152,5 +154,9 @@ class EventRulesTest {
         service.updateEventStatus(1L, EventStatus.PENDING_REVIEW);
         service.updateEventStatus(1L, EventStatus.PUBLISHED);
         assertEquals(EventStatus.PUBLISHED, event.getStatus());
+        when(security.isCurrentUserManager()).thenReturn(true);
+        event.setStatus(EventStatus.ONGOING);
+        assertThrows(BadRequestException.class, () -> service.updateEventStatus(1L, EventStatus.CANCELLED));
+        assertEquals(EventStatus.ONGOING, event.getStatus());
     }
 }

@@ -34,7 +34,7 @@ import static java.math.BigDecimal.ZERO;
 @Service
 @RequiredArgsConstructor
 public class EventFinanceService {
-    public static final String NOTICE = "Mô phỏng – không chuyển tiền thật";
+    public static final String NOTICE = "Quyết toán trong môi trường thử nghiệm";
     private static final String CHANGED = "Bảng kê, số phải trả hoặc ban tổ chức đã thay đổi";
     private final EventRepository events;
     private final BookingRepository bookings;
@@ -124,28 +124,26 @@ public class EventFinanceService {
         return new Overview(totals, List.copyOf(result), List.copyOf(requests), NOTICE);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public Detail detail(Long eventId) {
-        Event event = lockEvent(eventId);
+        Event event = readEvent(eventId);
         checkEventAccess(event);
         Ledger ledger = ledger(eventId);
-        invalidate(event, ledger);
         return new Detail(summarize(event, ledger, null, null), ledger.orders, ledger.history.stream()
                 .filter(s -> security.isCurrentUserAdmin() || Objects.equals(s.getManagerId(), security.getCurrentUserId()))
-                .map(this::view).toList(), NOTICE);
+                .map(s -> view(s, effectiveStatus(event, ledger, s))).toList(), NOTICE);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public Request getRequest(Long id) {
         Long eventId = settlements.findEventId(id).orElseThrow(() -> new ResourceNotFoundException("Yêu cầu không tồn tại"));
-        Event event = lockEvent(eventId);
+        Event event = readEvent(eventId);
         EventSettlement existing = findRequest(id);
         checkEventAccess(event);
         if (!security.isCurrentUserAdmin() && !Objects.equals(existing.getManagerId(), requireManager())) {
             throw new AccessDeniedException("Yêu cầu thuộc ban tổ chức khác");
         }
-        invalidate(event, ledger(eventId));
-        return view(existing);
+        return view(existing, effectiveStatus(event, ledger(eventId), existing));
     }
 
     @Transactional
@@ -212,6 +210,10 @@ public class EventFinanceService {
                 !cancellations.findFinanceBlockedEvents(ids).isEmpty());
     }
 
+    private Event readEvent(Long id) {
+        return events.findById(id).orElseThrow(() -> new ResourceNotFoundException("Sự kiện không tồn tại"));
+    }
+
     private Event lockEvent(Long id) {
         return events.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Sự kiện không tồn tại"));
     }
@@ -263,7 +265,7 @@ public class EventFinanceService {
         if (event.getEndTime() == null || EventRules.now().isBefore(event.getEndTime())) return "Sự kiện chưa kết thúc";
         if (ledger.cancellation) return "Đang xử lý yêu cầu hủy hoặc hoàn tiền";
         if (ledger.orders.stream().anyMatch(Line::refundable)) return "Còn giao dịch đang chờ hoàn tiền";
-        if (ledger.orders.stream().anyMatch(Line::needsReview)) return "Có giao dịch cần đối soát";
+        if (ledger.orders.stream().anyMatch(Line::needsReview)) return "Cần kiểm tra thông tin giao dịch trước khi quyết toán";
         if (organizer(ledger.statement()).signum() <= 0) return "Không có số tiền phải trả";
         return null;
     }
@@ -340,8 +342,12 @@ public class EventFinanceService {
     private ActionResult result(EventSettlement s, String message) { return new ActionResult(s == null ? null : view(s), message); }
 
     private Request view(EventSettlement s) {
+        return view(s, s.getStatus());
+    }
+
+    private Request view(EventSettlement s, Status visibleStatus) {
         return new Request(s.getId(), code(s.getId()), s.getEventId(), s.getManagerId(),
-                s.getPreviousId() == null ? null : code(s.getPreviousId()), s.getStatus(), s.getAmount(), s.getNote(),
+                s.getPreviousId() == null ? null : code(s.getPreviousId()), visibleStatus, s.getAmount(), s.getNote(),
                 s.getReceipt(), s.getCreatedAt(), s.getPaidAt(), readStatement(s), readHistory(s), NOTICE);
     }
 

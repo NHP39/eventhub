@@ -16,6 +16,16 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BookingMapperTest {
+    @org.junit.jupiter.api.Test
+    void managerSeesPartialAttendanceWithoutTicketTokens() {
+        var booking = Booking.builder().user(User.builder().build()).event(Event.builder().build())
+                .status(BookingStatus.CONFIRMED).totalAmount(BigDecimal.ZERO).bookingDetails(List.of())
+                .qrSecretToken("a,b,c").checkedInTicketTokens("b").isCheckedIn(true).build();
+        var response = new BookingMapper(new PaymentMapper()).toResponse(booking, false);
+        assertEquals(1, response.getCheckedInTicketCount());
+        org.junit.jupiter.api.Assertions.assertNull(response.getCheckedInTicketNumbers());
+    }
+
     @ParameterizedTest
     @CsvSource({
             "CONFIRMED, 1, 250000, 260000, 10000",

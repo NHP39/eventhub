@@ -1,6 +1,7 @@
 package com.eventbooking.controller;
 
 import com.eventbooking.dto.request.BookingRequest;
+import com.eventbooking.entity.enums.BookingStatus;
 import com.eventbooking.dto.response.BookingResponse;
 import com.eventbooking.dto.response.PageResponse;
 import com.eventbooking.exception.BadRequestException;
@@ -93,7 +94,9 @@ public class BookingController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<PageResponse<BookingResponse>> getAllBookings(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(bookingService.getAllBookings(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) BookingStatus status,
+            @RequestParam(defaultValue = "") String keyword) {
+        return ResponseEntity.ok(bookingService.getAllBookings(page, size, status, keyword));
     }
 }

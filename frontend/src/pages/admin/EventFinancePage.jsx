@@ -1,3 +1,4 @@
+import { hasFinancialActivity, settlementLabels as STATUSES, settlementStatus, activeRequest, matchingRequests, processingAmount } from '../../utils/financeSummary';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -9,12 +10,8 @@ import { formatCurrency, parseVietnamTime } from '../../utils/helpers';
 import FinanceTotals from './FinanceTotals';
 import './finance.css';
 
-const NOTICE = 'Mô phỏng – không chuyển tiền thật';
-const FILTERS = { eventId: '', managerId: '', from: '', to: '', status: '', code: '' };
-const STATUSES = {
-  PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', PAID: 'Đã quyết toán',
-  REJECTED: 'Đã từ chối', STALE: 'Hết hiệu lực',
-};
+const READ_ONLY = import.meta.env.VITE_READ_ONLY === 'true';
+const FILTERS = { eventId: '', managerId: '', from: '', to: '' };
 const PAYMENT_STATUSES = {
   SUCCESS: 'Đã thanh toán', REFUND_PENDING: 'Chờ hoàn', REFUNDED: 'Đã hoàn', MISSING_PAYMENT: 'Thiếu giao dịch',
 };
@@ -38,20 +35,21 @@ function Orders({ lines, label = 'Bảng kê giao dịch' }) {
       <table className="data-table finance-orders">
         <thead><tr>
           <th>Mã đơn</th><th>Mã giao dịch</th><th>Số vé</th><th>Khách trả</th><th>Tiền vé</th><th>Phí</th>
-          <th>Tỷ lệ</th><th>Hoa hồng</th><th>Phần BTC</th><th>Đối soát</th>
+          <th>Tỷ lệ</th><th>Hoa hồng</th><th>Doanh thu ban tổ chức</th><th>Trạng thái</th>
         </tr></thead>
         <tbody>{visible.length ? visible.map(line => (
           <tr key={line.bookingId}>
             <td>{line.bookingCode}</td><td>{line.transactionId || '—'}</td><td>{line.tickets}</td>
             <td>{money(line.gross)}</td><td>{money(line.ticketAmount)}</td><td>{money(line.fees)}</td>
             <td>{line.rate == null ? '—' : `${line.rate}%`}</td><td>{money(line.commission)}</td>
-            <td>{money(line.organizer)}</td><td>
+            <td>{line.needsReview || line.state === 'REFUNDED' ? '—' : money(line.organizer)}</td><td>
               {PAYMENT_STATUSES[line.state] || line.state}
-              {line.needsReview && <><br /><strong>Cần đối soát</strong></>}
-              {line.state !== 'SUCCESS' && line.ticketAmount == null && <><br />Đơn chưa có bảng kê hoa hồng</>}
+              {line.needsReview && <small className="finance-issue">
+                {line.commission == null ? 'Thiếu thông tin hoa hồng' : 'Cần kiểm tra giao dịch'}
+              </small>}
             </td>
           </tr>
-        )) : <tr><td colSpan={10}>{keyword ? 'Không tìm thấy giao dịch phù hợp.' : 'Chưa có giao dịch cần đối chiếu.'}</td></tr>}</tbody>
+        )) : <tr><td colSpan={10}>{keyword ? 'Không tìm thấy giao dịch phù hợp.' : 'Chưa có giao dịch.'}</td></tr>}</tbody>
       </table>
     </ScrollableTable>
     </div>
@@ -63,6 +61,8 @@ export default function EventFinancePage() {
   const [params, setParams] = useSearchParams();
   const eventId = params.get('eventId');
   const requestId = params.get('requestId');
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState({ status: '', code: '' });
   const [draft, setDraft] = useState(FILTERS);
   const [filters, setFilters] = useState(FILTERS);
   const [version, setVersion] = useState(0);
@@ -81,13 +81,14 @@ export default function EventFinancePage() {
   const detailError = detailResult?.key === detailKey ? detailResult.error : null;
 
   useEffect(() => {
+    if (eventId) return;
     const controller = new AbortController();
     const args = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
     financeApi.overview(args,controller.signal).then(({ data }) => setResult({ key: resultKey, data })).catch(error => {
       if (!controller.signal.aborted) setResult({ key: resultKey, error: errorMessage(error) });
     });
     return () => controller.abort();
-  }, [filters,resultKey]);
+  }, [filters,resultKey,eventId]);
 
   useEffect(() => {
     if (!eventId) return;
@@ -103,7 +104,10 @@ export default function EventFinancePage() {
     setParams(id ? { eventId: id, ...(request ? { requestId: request } : {}) } : {});
   };
   const request = detail?.history.find(s => String(s.id) === requestId) || (!requestId ? detail?.history[0] : null);
-  const active = detail?.history.some(s => ['PENDING','APPROVED'].includes(s.status));
+  const active = activeRequest(detail?.history || []);
+  const requests = matchingRequests(overview?.requests || [], historyFilter);
+  const withActivity = overview?.events.filter(item => hasFinancialActivity(item, overview.requests)) || [];
+  const displayed = isAdmin || showAllEvents ? overview?.events : withActivity;
   const openDialog = (action) => {
     setReason('');
     setDialog(action);
@@ -117,7 +121,7 @@ export default function EventFinancePage() {
         : await financeApi.decide(request.id,action,reason.trim());
       setDialog(null);
       select(eventId,data.request.id);
-      toast.success(action === 'PAY' ? `Đã ghi nhận biên nhận ${data.request.receipt}` : 'Đã cập nhật yêu cầu');
+      toast.success(action === 'PAY' ? `Đã tạo biên nhận ${data.request.receipt}` : 'Đã cập nhật yêu cầu');
     } catch (error) {
       toast.error(errorMessage(error));
       if (error.response?.status === 409) setDialog(null);
@@ -132,43 +136,70 @@ export default function EventFinancePage() {
     <div className="finance-page">
       <div className="admin-header">
         <h1>{isAdmin ? 'Quản lý tài chính' : 'Doanh thu và quyết toán'}</h1>
-        <p className="finance-notice">{NOTICE}</p>
       </div>
+      {eventId ? <button type="button" className="btn btn-outline" onClick={() => select(null)}>
+        ← Quay lại tổng quan tài chính
+      </button> : <>
+      <details open={Object.values(filters).some(Boolean)}>
+        <summary>Lọc doanh thu</summary>
+        <p>Tổng quan tính theo ngày thanh toán. Chi tiết sự kiện hiển thị toàn bộ giao dịch.</p>
       <form className="card finance-filters" onSubmit={e => { e.preventDefault(); setFilters(draft); setVersion(v => v+1); }}>
-        <label>Mã sự kiện <input type="number" min="1" className="form-input" value={draft.eventId}
-          onChange={e => setDraft({ ...draft, eventId:e.target.value })} /></label>
+        {isAdmin && <label>Mã sự kiện <input type="number" min="1" className="form-input" value={draft.eventId}
+          onChange={e => setDraft({ ...draft, eventId:e.target.value })} /></label>}
         {isAdmin && <label>Mã ban tổ chức <input type="number" min="1" className="form-input" value={draft.managerId}
           onChange={e => setDraft({ ...draft, managerId:e.target.value })} /></label>}
         <label>Từ ngày thanh toán <input aria-label="Từ ngày thanh toán" type="date" className="form-input" value={draft.from}
           onChange={e => setDraft({ ...draft, from:e.target.value })} /></label>
         <label>Đến ngày thanh toán <input aria-label="Đến ngày thanh toán" type="date" className="form-input" value={draft.to} min={draft.from}
           onChange={e => setDraft({ ...draft, to:e.target.value })} /></label>
-        <label>Trạng thái yêu cầu <select className="form-input" value={draft.status} onChange={e => setDraft({ ...draft, status:e.target.value })}>
-          <option value="">Tất cả</option>{Object.entries(STATUSES).map(([key,label]) => <option value={key} key={key}>{label}</option>)}
-        </select></label>
-        <label>Mã yêu cầu hoặc biên nhận <input className="form-input" value={draft.code} maxLength={60}
-          onChange={e => setDraft({ ...draft, code:e.target.value })} /></label>
         <button className="btn btn-primary" type="submit">Áp dụng bộ lọc</button>
+        <button type="button" className="btn btn-outline" onClick={() => { setDraft(FILTERS); setFilters(FILTERS); }}>Xóa bộ lọc</button>
       </form>
+      </details>
       {overviewError ? <p role="alert">{overviewError} <button className="btn btn-outline" onClick={() => setVersion(v => v+1)}>Thử lại</button></p>
         : overview ? <>
-          <FinanceTotals totals={overview.totals} />
+          <FinanceTotals compact={!isAdmin} totals={overview.totals}
+            processing={processingAmount(overview.events, overview.requests)} />
           <section className="card">
-            <h2>Sự kiện</h2>
-            <label>Chọn sự kiện <select className="form-input" value={eventId || ''} onChange={e => select(e.target.value)}>
-              <option value="">Chọn sự kiện để đối chiếu</option>
-              {eventId && !overview.events.some(item => String(item.eventId) === eventId) &&
-                <option value={eventId}>{detail?.event.title || `Sự kiện #${eventId}`}</option>}
-              {overview.events.map(item => <option key={item.eventId} value={item.eventId}>{item.title}{isAdmin
-                ? ` · ${item.manager ? `${item.manager} (#${item.managerId})` : 'Chưa có ban tổ chức'}` : ''}</option>)}
-            </select></label>
-            {!overview.events.length && <p>Không có sự kiện phù hợp.</p>}
+            <div className="finance-heading">
+              <h2>Doanh thu theo sự kiện</h2>
+              {!isAdmin && withActivity.length < overview.events.length &&
+                <label><input type="checkbox" checked={showAllEvents} onChange={e => setShowAllEvents(e.target.checked)} />
+                  {' '}Hiện cả sự kiện chưa có giao dịch ({overview.events.length - withActivity.length})</label>}
+            </div>
+            <ScrollableTable label="Bảng kê theo sự kiện">
+              <table className="data-table">
+                <thead><tr><th>Sự kiện</th>{isAdmin && <th>Ban tổ chức</th>}<th>Doanh thu ban tổ chức</th><th>Quyết toán</th><th>Chi tiết</th></tr></thead>
+                <tbody>{displayed.map(item => <tr key={item.eventId}>
+                  <td>{item.title} (#{item.eventId})
+                    {Number(item.totals.unmatched) > 0 && <small className="finance-issue">
+                      {money(item.totals.unmatched)} chưa đủ thông tin
+                    </small>}
+                  </td>
+                  {isAdmin && <td>{item.manager || 'Chưa có ban tổ chức'}</td>}
+                  <td>{money(item.totals.organizer)}</td>
+                  <td>{settlementStatus(item, activeRequest(overview.requests.filter(r => r.eventId === item.eventId)))}</td>
+                  <td><Link to={`?eventId=${item.eventId}#finance-detail`}>Xem chi tiết</Link></td>
+                </tr>)}</tbody>
+              </table>
+            </ScrollableTable>
+            {!displayed.length && <p>Chưa có giao dịch phù hợp.</p>}
           </section>
           <section className="card">
             <h2>Yêu cầu quyết toán</h2>
+            {overview.requests.length > 0 && <div className="finance-request-filters">
+              <select aria-label="Trạng thái yêu cầu" className="form-input" value={historyFilter.status}
+                onChange={e => setHistoryFilter({ ...historyFilter, status: e.target.value })}>
+                <option value="">Tất cả trạng thái</option>
+                {Object.entries(STATUSES).map(([key,label]) => <option value={key} key={key}>{label}</option>)}
+              </select>
+              <input type="search" className="form-input" aria-label="Mã yêu cầu hoặc biên nhận"
+                placeholder="Mã yêu cầu hoặc biên nhận" value={historyFilter.code}
+                onChange={e => setHistoryFilter({ ...historyFilter, code: e.target.value })} />
+            </div>}
             <ScrollableTable label="Yêu cầu quyết toán">
               <table className="data-table"><thead><tr><th>Mã</th><th>Sự kiện</th><th>Trạng thái</th><th>Số tiền</th><th>Biên nhận</th></tr></thead>
-                <tbody>{overview.requests.length ? overview.requests.map(item => <tr key={item.id}>
+                <tbody>{requests.length ? requests.map(item => <tr key={item.id}>
                   <td><Link to={`?eventId=${item.eventId}&requestId=${item.id}#finance-detail`}>{item.code}</Link></td>
                   <td>{item.eventTitle}</td><td>{STATUSES[item.status]}</td><td>{money(item.amount)}</td><td>{item.receipt || '—'}</td>
                 </tr>) : <tr><td colSpan={5}>Chưa có yêu cầu phù hợp.</td></tr>}</tbody>
@@ -176,20 +207,21 @@ export default function EventFinancePage() {
             </ScrollableTable>
           </section>
         </> : <p role="status">Đang tải dữ liệu tài chính…</p>}
+      </>}
       {eventId && <section id="finance-detail" className="card finance-detail">
         {detailError ? <p role="alert">{detailError}</p> : detail ? <>
           <h2>{detail.event.title}</h2>
-          <p className="finance-notice">{NOTICE}</p>
           <p>Ban tổ chức: {detail.event.manager || 'Chưa có người phụ trách'} · Kết thúc: {date(detail.event.endsAt)}</p>
-          <FinanceTotals totals={detail.event.totals} />
-          {detail.event.blockReason && <p>{detail.event.blockReason}</p>}
-          {Number(detail.event.totals.recovery) > 0 && <p role="status">Cần Admin đối soát khoản thu hồi sau khi hoàn tiền. Biên nhận giữ nguyên.</p>}
-          <Orders key={eventId} lines={detail.orders} />
-          {!isAdmin && <form onSubmit={e => { e.preventDefault(); mutate('SUBMIT'); }}>
+          <FinanceTotals compact={!isAdmin} totals={detail.event.totals} processing={active?.amount} />
+          <p>Quyết toán · {settlementStatus(detail.event, active)}</p>
+          <details key={eventId} open={detail.orders.some(line => line.needsReview)}>
+            <summary>Xem giao dịch ({detail.orders.length})</summary>
+            <Orders lines={detail.orders} />
+          </details>
+          {!READ_ONLY && !isAdmin && !active && !detail.event.blockReason && Number(detail.event.totals.eligible) > 0 && <form onSubmit={e => { e.preventDefault(); mutate('SUBMIT'); }}>
             <label>Ghi chú cho yêu cầu (tùy chọn) <textarea className="form-input" maxLength={1000} value={note}
-              disabled={active || Boolean(detail.event.blockReason)} onChange={e => setNote(e.target.value)} /></label>
-            {active && <p>Sự kiện đã có yêu cầu đang xử lý.</p>}
-            <button className="btn btn-primary" disabled={busy || active || Boolean(detail.event.blockReason)}>
+              disabled={busy} onChange={e => setNote(e.target.value)} /></label>
+            <button className="btn btn-primary" disabled={busy}>
               Gửi yêu cầu quyết toán {money(detail.event.totals.eligible)}
             </button>
           </form>}
@@ -203,26 +235,30 @@ export default function EventFinancePage() {
             {request.previousCode && <p>Yêu cầu trước: {request.previousCode}</p>}
             {request.note && <p>Ghi chú: {request.note}</p>}
             {request.receipt && <div className="finance-receipt" aria-label="Biên nhận quyết toán">
-              <strong>{NOTICE}</strong><p>Biên nhận {request.receipt} · {money(request.amount)} · {date(request.paidAt)}</p>
+              <strong>Biên nhận thử nghiệm</strong><p>{request.receipt} · {money(request.amount)} · {date(request.paidAt)}</p>
             </div>}
-            <Orders key={request.id} label={`Bảng kê chốt của ${request.code}`} lines={request.statement} />
+            <details key={request.id}>
+              <summary>Bảng kê khi gửi yêu cầu ({request.statement.length})</summary>
+              <Orders label={`Bảng kê chốt của ${request.code}`} lines={request.statement} />
+            </details>
             <ul className="finance-history">{request.history.map((item,index) => <li key={`${item.at}-${index}`}>
               {date(item.at)} · Người thao tác #{item.actorId} · {item.from ? `${STATUSES[item.from]} → ` : ''}{STATUSES[item.to]}
               {' · '}{money(item.amount)}{item.reference && ` · ${item.reference}`}{item.reason && ` · ${item.reason}`}
             </li>)}</ul>
-            {isAdmin && request.status === 'PENDING' && <div className="inline-actions">
+            {!READ_ONLY && isAdmin && request.status === 'PENDING' && <div className="inline-actions">
               <button className="btn btn-primary" disabled={busy || Boolean(detail.event.blockReason)} onClick={() => mutate('APPROVE')}>Duyệt</button>
               <button className="btn btn-outline" disabled={busy} onClick={() => openDialog('REJECT')}>Từ chối</button>
             </div>}
-            {isAdmin && request.status === 'APPROVED' && <button className="btn btn-primary" disabled={busy || Boolean(detail.event.blockReason)}
-              onClick={() => openDialog('PAY')}>Xác nhận chi mô phỏng</button>}
+            {!READ_ONLY && isAdmin && request.status === 'APPROVED' && <button className="btn btn-primary" disabled={busy || Boolean(detail.event.blockReason)}
+              onClick={() => openDialog('PAY')}>Ghi nhận quyết toán</button>}
           </section>}
         </> : <p role="status">Đang tải bảng kê…</p>}
       </section>}
       {dialog && request && <AdminDialog titleId="finance-dialog-title" maxWidth={520} onDismiss={() => { if (!busy) setDialog(null); }}>
         <form onSubmit={e => { e.preventDefault(); mutate(dialog); }}>
-          <h2 id="finance-dialog-title">{dialog === 'PAY' ? 'Xác nhận chi mô phỏng' : 'Từ chối quyết toán'}</h2>
-          <p>{NOTICE}</p><p>{detail.event.title} · {detail.event.manager} · {money(request.amount)}</p>
+          <h2 id="finance-dialog-title">{dialog === 'PAY' ? 'Ghi nhận quyết toán' : 'Từ chối quyết toán'}</h2>
+          {dialog === 'PAY' && <p>Hệ thống sẽ tạo biên nhận quyết toán trong môi trường thử nghiệm.</p>}
+          <p>{detail.event.title} · {detail.event.manager} · {money(request.amount)}</p>
           {dialog === 'REJECT' && <label>Lý do từ chối <textarea required className="form-input" maxLength={1000}
             value={reason} onChange={e => setReason(e.target.value)} /></label>}
           <div className="inline-actions">

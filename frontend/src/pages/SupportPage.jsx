@@ -21,7 +21,7 @@ const topics = {
     title: 'Điều khoản sử dụng',
     sections: [
       ['Đặt vé và thanh toán', 'Hãy kiểm tra lịch, địa điểm, hạng vé và tổng tiền trước khi đặt. Đơn chờ thanh toán giữ vé tối đa 15 phút và không quá giờ bắt đầu sự kiện. Hãy thanh toán trước thời hạn hiển thị trên đơn. Khi hết hạn, hệ thống giải phóng số vé đang giữ.'],
-      ['Sử dụng vé', 'Vé hợp lệ được kiểm tra theo sự kiện và khung giờ check-in. Mỗi mã QR được sử dụng một lần. Các vé được ghi là mô phỏng chỉ dùng để trình diễn hệ thống.'],
+      ['Sử dụng vé', 'Vé hợp lệ được kiểm tra theo sự kiện và khung giờ check-in. Mỗi mã QR được sử dụng một lần. Vé thử nghiệm không có giá trị vào cổng.'],
       ['Hủy đơn và hoàn tiền', 'Bạn có thể hủy đơn đang chờ thanh toán trong Vé của tôi. Khi sự kiện bị hủy, EventHub xử lý hoàn tiền cho các đơn đủ điều kiện và hiển thị trạng thái trong đơn.'],
     ],
   },

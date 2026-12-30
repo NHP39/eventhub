@@ -1,3 +1,4 @@
+import AdminDialog from '../../components/AdminDialog';
 import ScrollableTable from '../../components/ScrollableTable';
 import { useState, useEffect, useReducer } from 'react';
 import api, { getAllPages } from '../../services/api';
@@ -37,32 +38,31 @@ export default function AdminCancellationRequestsPage() {
   }, [statusFilter, queryKey]);
 
 
-  const handleReview = async (id, approved) => {
-    const note = prompt(approved ? "Nhập ghi chú cho quản lý (nếu có):" : "Vui lòng nhập lý do từ chối:");
-    if (note === null) return;
-    if (!approved && (!note || note.trim() === '')) {
-      toast.error('Phải nhập lý do khi từ chối!');
-      return;
-    }
+  const [dialog, setDialog] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const showDialog = (request, action) => setDialog({ request, action, note: '' });
+  const execute = dialog?.action === 'execute';
+  const reject = dialog?.action === 'reject';
+  const submit = async event => {
+    event.preventDefault();
+    if (saving || (reject && !dialog.note.trim())) return;
+    setSaving(true);
+    const path = `/event-cancellations/${dialog.request.id}`;
     try {
-      await api.put(`/event-cancellations/${id}/review`, null, { params: { approved, note: note || '' } });
-      toast.success(approved ? 'Đã duyệt yêu cầu' : 'Đã từ chối yêu cầu');
+      if (execute) {
+        const { data } = await api.post(`${path}/execute`);
+        toast.success(data.status === 'REFUND_PENDING'
+          ? 'Đã hủy sự kiện. Các khoản cần hoàn đang chờ xử lý.' : 'Đã hủy sự kiện.');
+      } else {
+        await api.put(`${path}/review`, null, { params: { approved: !reject, note: dialog.note.trim() } });
+        toast.success(reject ? 'Đã từ chối yêu cầu' : 'Đã duyệt yêu cầu');
+      }
+      setDialog(null);
       refresh();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Có lỗi xảy ra');
-    }
-  };
-
-  const handleExecuteRefund = async (id) => {
-    if (!window.confirm('Hủy sự kiện và đưa giao dịch đã thanh toán vào danh sách chờ hoàn tiền?')) {
-      return;
-    }
-    try {
-      await api.post(`/event-cancellations/${id}/execute`);
-      toast.success('Đã hủy sự kiện. Các giao dịch cần hoàn sẽ xuất hiện trong Quản lý thanh toán.');
-      refresh();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không hủy được sự kiện');
+      toast.error(err.response?.data?.message || 'Không cập nhật được yêu cầu hủy.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -81,8 +81,8 @@ export default function AdminCancellationRequestsPage() {
   return (
     <>
       <div className="admin-header">
-        <h1>❌ Yêu cầu Hủy Sự kiện</h1>
-        <p style={{ color: 'var(--text-muted)' }}>Quản lý các yêu cầu hủy sự kiện và hoàn tiền từ Ban tổ chức</p>
+        <h1>Yêu cầu hủy sự kiện</h1>
+        <p style={{ color: 'var(--text-muted)' }}>{isManager ? 'Sau khi yêu cầu được duyệt, chọn “Thực hiện hủy sự kiện” để hoàn tất.' : 'Xét duyệt yêu cầu và theo dõi tiến độ hoàn tiền.'}</p>
       </div>
 
       <div className="admin-inline-actions" style={{ marginBottom: 20 }}>
@@ -100,7 +100,7 @@ export default function AdminCancellationRequestsPage() {
                   <th>ID</th>
                   <th>Sự kiện</th>
                   <th>Lý do hủy</th>
-                  <th>Số vé / Tiền hoàn</th>
+                  <th>Số vé / Dự kiến hoàn</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -112,7 +112,7 @@ export default function AdminCancellationRequestsPage() {
                   <tr key={r.id}>
                     <td>#{r.id}</td>
                     <td style={{ fontWeight: 600 }}>{r.eventTitle}</td>
-                    <td style={{ maxWidth: '250px' }}>{r.reason}</td>
+                    <td style={{ maxWidth: '250px' }}>{r.reason}{r.adminNote && <p>Phản hồi: {r.adminNote}</p>}</td>
                     <td>
                       <div>{r.totalTicketsSold} vé</div>
                       <div style={{ color: '#e74c3c', fontWeight: 600 }}>{formatCurrency(r.totalRefundAmount)}</div>
@@ -121,12 +121,12 @@ export default function AdminCancellationRequestsPage() {
                     <td>
                       {r.status === 'PENDING' && isAdmin && (
                         <div style={{ display: 'flex', gap: '8px' }}>
-                          <button className="btn" style={{ background: '#27ae60', color: '#fff', padding: '6px 12px', fontSize: '0.85rem' }} onClick={() => handleReview(r.id, true)}>Duyệt</button>
-                          <button className="btn" style={{ background: '#e74c3c', color: '#fff', padding: '6px 12px', fontSize: '0.85rem' }} onClick={() => handleReview(r.id, false)}>Từ chối</button>
+                          <button className="btn" style={{ background: '#27ae60', color: '#fff', padding: '6px 12px', fontSize: '0.85rem' }} onClick={() => showDialog(r, 'approve')}>Duyệt</button>
+                          <button className="btn" style={{ background: '#e74c3c', color: '#fff', padding: '6px 12px', fontSize: '0.85rem' }} onClick={() => showDialog(r, 'reject')}>Từ chối</button>
                         </div>
                       )}
                       {r.status === 'APPROVED' && (isManager || isAdmin) && (
-                        <button className="btn" style={{ background: '#8e44ad', color: '#fff', padding: '6px 12px', fontSize: '0.85rem', width: '100%' }} onClick={() => handleExecuteRefund(r.id)}>
+                        <button className="btn" style={{ background: '#8e44ad', color: '#fff', padding: '6px 12px', fontSize: '0.85rem', width: '100%' }} onClick={() => showDialog(r, 'execute')}>
                           Thực hiện hủy sự kiện
                         </button>
                       )}
@@ -138,6 +138,23 @@ export default function AdminCancellationRequestsPage() {
           </ScrollableTable>
         </div>
       )}
+      {dialog && <AdminDialog titleId="review-title" maxWidth={480} onDismiss={() => { if (!saving) setDialog(null); }}>
+        <form style={{ display: 'grid', gap: 16 }} onSubmit={submit}>
+          <h2 id="review-title">{execute ? 'Xác nhận hủy sự kiện' : reject ? 'Từ chối yêu cầu hủy' : 'Duyệt yêu cầu hủy'}</h2>
+          <strong>{dialog.request.eventTitle}</strong>
+          {execute ? <p>Vé sẽ mất hiệu lực và các giao dịch đã thanh toán sẽ chuyển sang chờ hoàn tiền. Thao tác này không thể hoàn tác.</p> :
+            <label>{reject ? 'Lý do từ chối' : 'Ghi chú cho ban tổ chức (tùy chọn)'}
+              <textarea className="form-input" maxLength={1000} required={reject} value={dialog.note}
+                onChange={e => setDialog({ ...dialog, note: e.target.value })} />
+            </label>}
+          <div className="inline-actions">
+            <button className="btn btn-outline" type="button" disabled={saving} onClick={() => setDialog(null)}>Quay lại</button>
+            <button className="btn btn-primary" disabled={saving || (reject && !dialog.note.trim())}>
+              {execute ? 'Hủy sự kiện' : reject ? 'Từ chối' : 'Duyệt yêu cầu'}
+            </button>
+          </div>
+        </form>
+      </AdminDialog>}
     </>
   );
 }

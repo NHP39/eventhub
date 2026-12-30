@@ -1,18 +1,28 @@
+import { visibleEvents as cleanEvents } from '../../utils/eventVisibility';
 import ScrollableTable from '../../components/ScrollableTable';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import AdminDialog from '../../components/AdminDialog';
 import { eventApi, venueApi, uploadApi, getAllPages } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatDateTime, CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../../utils/helpers';
+import { formatCurrency, formatDateTime, CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../../utils/helpers';
 import toast from 'react-hot-toast';
-import { formatCurrency } from '../../utils/helpers';
 import api from '../../services/api';
 import EventConfigView from './EventConfigModal';
+
+const eventStatusLabel = status => status === 'PUBLISHED' ? 'Đã xuất bản' : STATUS_LABELS[status] || status;
 
 export default function AdminEventsPage() {
   const { isAdmin, isManager } = useAuth();
   const [events, setEvents] = useState([]);
+  const [showAll, setShowAll] = useState(isAdmin);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const matches = events.filter(e => (!statusFilter || e.status === statusFilter)
+    && e.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const cleaned = cleanEvents(matches);
+  const rows = showAll ? matches : cleaned;
+  const hiddenCount = matches.length - cleaned.length;
   const [venues, setVenues] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -278,7 +288,7 @@ export default function AdminEventsPage() {
     const messages = {
       PENDING_REVIEW: 'Gửi sự kiện này cho quản trị viên duyệt?',
       PUBLISHED: 'Bạn có chắc chắn xuất bản sự kiện này?',
-      CANCELLED: 'Bạn có chắc chắn hủy sự kiện này? Người đã đặt vé sẽ nhận email thông báo.',
+      CANCELLED: 'Hủy sự kiện này? Bạn không thể hoàn tác sau khi xác nhận.',
       DRAFT: 'Chuyển sự kiện về trạng thái nháp?',
     };
     try {
@@ -292,16 +302,18 @@ export default function AdminEventsPage() {
     }
   };
 
+  const statsRequest = useRef(0);
   const handleOpenCancelModal = async (event) => {
+    const request = ++statsRequest.current;
     setCancelingEvent(event);
     setCancelReason('');
     setCancelStats(null);
     setCancelModalOpen(true);
     try {
       const res = await api.get(`/event-cancellations/stats/${event.id}`);
-      setCancelStats(res.data);
+      if (request === statsRequest.current) setCancelStats(res.data);
     } catch {
-      toast.error('Lỗi khi tính toán số liệu hủy');
+      if (request === statsRequest.current) toast.error('Không tải được số liệu hủy sự kiện.');
     }
   };
 
@@ -312,11 +324,11 @@ export default function AdminEventsPage() {
     }
     setIsSubmittingCancel(true);
     try {
-      await api.post('/event-cancellations', {
+      const { data } = await api.post('/event-cancellations', {
         eventId: cancelingEvent.id,
         reason: cancelReason
       });
-      toast.success('Gửi yêu cầu hủy thành công, đang chờ Admin duyệt');
+      toast.success(data.status === 'APPROVED' ? 'Yêu cầu đã được duyệt. Vào mục Yêu cầu hủy để hoàn tất.' : 'Yêu cầu hủy đang chờ duyệt.');
       setCancelModalOpen(false);
       loadData();
     } catch (err) {
@@ -338,7 +350,7 @@ export default function AdminEventsPage() {
         actions.push({ label: 'Xuất bản', status: 'PUBLISHED', color: '#27ae60' });
       }
       if (event.status === 'PUBLISHED') {
-        actions.push({ label: '❌ Hủy sự kiện', status: 'CANCELLED', color: '#e74c3c' });
+        actions.push({ label: 'Hủy trực tiếp', status: 'CANCELLED', color: '#e74c3c' });
       }
       if (event.status === 'PENDING_REVIEW') {
         actions.push({ label: '↩ Trả về nháp', status: 'DRAFT', color: '#95a5a6' });
@@ -350,7 +362,7 @@ export default function AdminEventsPage() {
         actions.push({ label: 'Gửi duyệt', status: 'PENDING_REVIEW', color: '#27ae60' });
       }
       if (event.status === 'DRAFT' || event.status === 'PENDING_REVIEW') {
-        actions.push({ label: '❌ Hủy', status: 'CANCELLED', color: '#e74c3c' });
+        actions.push({ label: event.status === 'DRAFT' ? 'Hủy bản nháp' : 'Hủy sự kiện', status: 'CANCELLED', color: '#e74c3c' });
       }
     }
 
@@ -359,10 +371,10 @@ export default function AdminEventsPage() {
 
   const renderManagerActions = (event) => {
     if (!isManager && !isAdmin) return null;
-    if (event.status === 'PUBLISHED') {
+    if (['PUBLISHED', 'ONGOING'].includes(event.status)) {
       return (
         <button className="btn btn-sm" style={{ background: '#e74c3c', color: '#fff' }} onClick={() => handleOpenCancelModal(event)}>
-          🚨 Hủy & Hoàn tiền
+          Yêu cầu hủy
         </button>
       );
     }
@@ -407,12 +419,24 @@ export default function AdminEventsPage() {
     <>
       <div className="admin-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1>📅 {isManager ? 'Sự kiện của tôi' : 'Quản lý Sự kiện'}</h1>
-          {isManager && <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.9rem' }}>Sự kiện bạn tạo sẽ được Admin duyệt trước khi xuất bản</p>}
+          <h1>📅 {isManager ? 'Sự kiện của tôi' : 'Quản lý sự kiện'}</h1>
+          {isManager && <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.9rem' }}>Tạo bản nháp, thiết lập hạng vé rồi gửi duyệt để xuất bản.</p>}
         </div>
         <button className="btn btn-primary" disabled={opening} onClick={() => openModal()}>+ Tạo sự kiện</button>
       </div>
 
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 16 }}>
+        <input className="form-input" style={{ maxWidth: 320 }} type="search" aria-label="Tên sự kiện"
+          placeholder="Tìm theo tên sự kiện" value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="form-input" style={{ maxWidth: 220 }} aria-label="Trạng thái sự kiện"
+          value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <option value="">Tất cả trạng thái</option>
+          {[...new Set(events.map(e => e.status))].map(status =>
+            <option key={status} value={status}>{eventStatusLabel(status)}</option>)}
+        </select>
+        {hiddenCount > 0 && <label><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />
+          {' '}Hiện cả dữ liệu thử và nghi trùng ({hiddenCount})</label>}
+      </div>
       {loading ? <div className="spinner" /> : (
         <ScrollableTable label="Sự kiện">
           <table className="data-table">
@@ -424,11 +448,11 @@ export default function AdminEventsPage() {
               </tr>
             </thead>
             <tbody>
-              {events.length === 0 ? (
+              {rows.length === 0 ? (
                 <tr><td colSpan={isAdmin ? 7 : 6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-                  {isManager ? 'Bạn chưa tạo sự kiện nào' : 'Chưa có sự kiện nào'}
+                  {events.length ? 'Không có sự kiện phù hợp với bộ lọc' : isManager ? 'Bạn chưa tạo sự kiện nào' : 'Chưa có sự kiện nào'}
                 </td></tr>
-              ) : events.map(e => (
+              ) : rows.map(e => (
                 <tr key={e.id}>
                   <td>{e.id}</td>
                   <td style={{ fontWeight: 600, maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.title}</td>
@@ -447,7 +471,7 @@ export default function AdminEventsPage() {
                   <td style={{ fontSize: '0.85rem' }}>{formatDateTime(e.startTime)}</td>
                   <td>
                     <span className="badge" style={{ background: STATUS_COLORS[e.status] || '#95a5a6', color: 'white' }}>
-                      {STATUS_LABELS[e.status] || e.status}
+                      {eventStatusLabel(e.status)}
                     </span>
                   </td>
                   <td>
@@ -456,12 +480,11 @@ export default function AdminEventsPage() {
                       {(e.status === 'DRAFT' || e.status === 'PENDING_REVIEW') && (
                         <>
                           <button className="btn btn-sm" style={{ background: '#0984e3', color: '#fff' }} disabled={opening} onClick={() => openModal(e)}>Sửa</button>
-                          <button className="btn btn-sm" style={{ background: '#fdcb6e', color: '#000' }} disabled={opening} onClick={() => { setConfigEvent(e); setModalStep(2); setIsModalOpen(true); }}>🎟️ Vé & Zone</button>
+                          <button className="btn btn-sm" style={{ background: '#fdcb6e', color: '#000' }} disabled={opening} onClick={() => { setConfigEvent(e); setModalStep(2); setIsModalOpen(true); }}>Hạng vé</button>
                         </>
                       )}
 
-                      {/* Stats: for PUBLISHED events */}
-                      {e.status === 'PUBLISHED' && (
+                      {['PUBLISHED', 'ONGOING', 'COMPLETED'].includes(e.status) && (
                         <Link to={`/admin/events/${e.id}/stats`} className="btn btn-sm" style={{ background: '#6c5ce7', color: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           📊 Thống kê
                         </Link>
@@ -674,10 +697,10 @@ export default function AdminEventsPage() {
       {cancelModalOpen && (
           <AdminDialog className="admin-dialog-body" titleId="cancel-dialog-heading" maxWidth={500}
             onDismiss={() => { if (!isSubmittingCancel) setCancelModalOpen(false); }}>
-            <h2 id="cancel-dialog-heading" style={{ margin: '0 0 16px', fontSize: '1.4rem', color: '#e74c3c', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>🚨 Yêu cầu Hủy & Hoàn Tiền</h2>
+            <h2 id="cancel-dialog-heading" style={{ margin: '0 0 16px', fontSize: '1.4rem', color: '#e74c3c', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>Yêu cầu hủy sự kiện</h2>
             
             <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              Sự kiện <strong style={{ color: '#fff' }}>{cancelingEvent?.title}</strong> cần gửi yêu cầu để Admin phê duyệt quá trình Hủy và Hoàn tiền tự động cho người mua vé.
+              Sự kiện <strong style={{ color: '#fff' }}>{cancelingEvent?.title}</strong> chỉ được hủy sau khi quản trị viên duyệt và bạn xác nhận thực hiện hủy. Các giao dịch thành công sẽ chuyển sang chờ hoàn tiền thủ công.
             </p>
 
             <div style={{ background: 'var(--bg-lighter)', padding: '16px', borderRadius: '12px', marginBottom: '20px' }}>
@@ -686,7 +709,7 @@ export default function AdminEventsPage() {
                 <span style={{ fontWeight: 600, color: '#fff' }}>{cancelStats ? cancelStats.totalTicketsSold : '...'}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Tổng tiền cần Refund:</span>
+                <span style={{ color: 'var(--text-secondary)' }}>Dự kiến hoàn:</span>
                 <span style={{ fontWeight: 700, color: '#e74c3c', fontSize: '1.1rem' }}>{cancelStats ? formatCurrency(cancelStats.totalRefundAmount) : '...'}</span>
               </div>
             </div>
@@ -706,7 +729,7 @@ export default function AdminEventsPage() {
             <div className="admin-inline-actions admin-dialog-actions">
               <button className="btn btn-secondary" onClick={() => setCancelModalOpen(false)} disabled={isSubmittingCancel}>Đóng</button>
               <button className="btn btn-primary" style={{ background: '#e74c3c' }} onClick={submitCancellationReq} disabled={isSubmittingCancel || !cancelStats}>
-                {isSubmittingCancel ? 'Đang gửi...' : 'Gửi Yêu cầu & Xác nhận'}
+                {isSubmittingCancel ? 'Đang gửi...' : 'Gửi yêu cầu'}
               </button>
             </div>
           </AdminDialog>

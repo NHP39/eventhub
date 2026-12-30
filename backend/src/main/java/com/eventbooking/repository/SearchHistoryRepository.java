@@ -13,6 +13,13 @@ import java.util.List;
 @Repository
 public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Long> {
     
-    @Query("SELECT s.keyword FROM SearchHistory s WHERE s.createdAt >= :since GROUP BY s.keyword ORDER BY COUNT(s.id) DESC")
+    @Query(value = """
+            SELECT term FROM (
+                SELECT lower(trim(regexp_replace(keyword, '[[:space:]]+', ' ', 'g'))) AS term
+                FROM search_history WHERE created_at >= :since
+            ) recent
+            WHERE term <> '' AND term !~ '^([[](test|demo|seed)[]]|(test|demo|seed)(:|_|$))'
+            GROUP BY term ORDER BY count(*) DESC, term
+            """, nativeQuery = true)
     List<String> findTopKeywordsSince(@Param("since") LocalDateTime since, Pageable pageable);
 }

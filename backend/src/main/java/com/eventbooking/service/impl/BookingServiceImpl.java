@@ -237,15 +237,14 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<BookingResponse> getAllBookings(int page, int size) {
-        PageRequest pageRequest = PageRequest.of(page, size, Sort.by("bookingDate").descending());
-        Page<Booking> bookings;
-
-        if (securityUtils.isCurrentUserManager()) {
-            bookings = bookingRepository.findByEventManagerIdOrderByCreatedAtDesc(securityUtils.getCurrentUserId(), pageRequest);
-        } else {
-            bookings = bookingRepository.findAll(pageRequest);
+    public PageResponse<BookingResponse> getAllBookings(int page, int size, BookingStatus status, String keyword) {
+        boolean admin = securityUtils.isCurrentUserAdmin();
+        if (!admin && !securityUtils.isCurrentUserManager()) {
+            throw new AccessDeniedException("Bạn không có quyền quản lý đơn vé");
         }
+        PageRequest pageRequest = PageRequest.of(page, size, Sort.by("bookingDate", "id").descending());
+        Page<Booking> bookings = bookingRepository.searchOrders(admin, securityUtils.getCurrentUserId(),
+                status, keyword.strip(), pageRequest);
 
         return PageResponse.<BookingResponse>builder()
                 .content(bookings.getContent().stream().map(booking -> bookingMapper.toResponse(booking, false)).toList())

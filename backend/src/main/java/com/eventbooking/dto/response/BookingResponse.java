@@ -27,6 +27,7 @@ public class BookingResponse {
     private BookingStatus status;
     private String qrSecretToken;
     private Boolean isCheckedIn;
+    private int checkedInTicketCount;
     private List<Integer> checkedInTicketNumbers;
     private boolean legacyCheckIn;
     private String note;

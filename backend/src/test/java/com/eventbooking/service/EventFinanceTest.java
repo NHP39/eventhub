@@ -111,7 +111,7 @@ class EventFinanceTest {
         amount("19000", finance.detail(event.getId()).event().totals().outstanding());
         var paid = finance.act(id, Action.PAY, null).request();
         assertThat(paid.status()).isEqualTo(Status.PAID);
-        assertThat(paid.notice()).isEqualTo("Mô phỏng – không chuyển tiền thật");
+        assertThat(paid.notice()).isEqualTo("Quyết toán trong môi trường thử nghiệm");
         assertThat(paid.statement()).extracting(EventFinanceService.Line::bookingCode).containsExactly(booking.getBookingCode());
         login(manager);
         assertThat(finance.getRequest(id).receipt()).isEqualTo(paid.receipt());
@@ -168,6 +168,9 @@ class EventFinanceTest {
         cancellations.save(cancellation);
         assertThat(finance.detail(event.getId()).event().blockReason()).isNull();
         refundFixture();
+        assertThat(finance.detail(event.getId()).history().getFirst().status()).isEqualTo(Status.STALE);
+        assertThat(finance.getRequest(id).status()).isEqualTo(Status.STALE);
+        assertThat(settlements.findById(id).orElseThrow().getStatus()).isEqualTo(Status.APPROVED);
         var old = finance.act(id, Action.PAY, null);
         assertThat(old.request().status()).isEqualTo(Status.STALE);
         assertThat(old.request().receipt()).isNull();
@@ -226,7 +229,7 @@ class EventFinanceTest {
         assertThat(detail.orders().getLast().needsReview()).isTrue();
         amount("2600", detail.event().totals().commission());
         amount("40000", detail.event().totals().unmatched());
-        assertThat(finance.submit(event.getId(), null).message()).contains("đối soát");
+        assertThat(finance.submit(event.getId(), null).message()).contains("kiểm tra thông tin giao dịch");
         amount("1", RevenueSplit.calculate(new BigDecimal("10"), BigDecimal.ZERO, new BigDecimal("5")).commission());
     }
 
